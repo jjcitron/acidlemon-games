@@ -1,8 +1,8 @@
-// Account deletion. Pure planning plus an injected store, so the selftest can run it against an
-// in-memory fake and this file never imports the Blob SDK.
+// Account deletion. The target planner and cleanup can run against an in-memory store.
 //
 // Policy: hard-delete private saves and public leaderboard entries that belong to this user.
-import { APP_IDS } from './apps.js';
+import { APPS, APP_IDS } from './apps.js';
+import { rebuildLeaderboard } from './leaderboard.js';
 import { paths } from './schema.js';
 
 const UID_RE = /^[a-f0-9]{32}$/;
@@ -24,13 +24,19 @@ export function accountTargets(uid) {
 }
 
 // store = { removePrefix(prefix) -> count, removeExact(pathname) -> count }, both throwing on error.
-export async function deleteAccountData(uid, store) {
+export async function deleteAccountData(uid, store, leaderboardStore) {
   // An empty or malformed uid would turn "id/user-apps/<uid>/" into a prefix that matches
   // everyone, so refuse anything that is not a derived user id.
   if (!UID_RE.test(String(uid || ''))) throw new Error('Invalid user id.');
   const { prefixes, exact } = accountTargets(uid);
   let removed = 0;
   for (const prefix of prefixes) removed += await store.removePrefix(prefix);
-  for (const pathname of exact) removed += await store.removeExact(pathname);
+  for (const [index, app] of APP_IDS.entries()) {
+    removed += await store.removeExact(exact[index]);
+    if (APPS[app].leaderboard) {
+      await rebuildLeaderboard(leaderboardStore ?? await import('./store.js'), app, uid);
+    }
+  }
+  for (const pathname of exact.slice(APP_IDS.length)) removed += await store.removeExact(pathname);
   return removed;
 }

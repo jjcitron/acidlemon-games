@@ -28,8 +28,8 @@ export default async function handler(req, res) {
   const body = await readJson(req);
   if (!isApp(body?.app)) return send(res, 400, { error: 'Unknown app.' });
 
-  const { save, error } = await putSave(sess.uid, body);
-  if (error) return send(res, 400, { error });
+  const { save, error, status = 400 } = await putSave(sess.uid, body);
+  if (error) return send(res, status, { error });
 
   // Saving into a title is the strongest signal of membership, so stamp user_apps here too.
   await touchUser(sess.email, body.app);

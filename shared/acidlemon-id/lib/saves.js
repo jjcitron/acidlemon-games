@@ -3,7 +3,7 @@
 import * as store from './store.js';
 import { paths, validateSave, isSaveId } from './schema.js';
 import { randomId } from './ids.js';
-import { recordScore } from './leaderboard.js';
+import { LeaderboardConflict, recordScore } from './leaderboard.js';
 
 const { getJson, putJson, listPrefix, fetchJson } = store;
 
@@ -33,7 +33,8 @@ export async function putSave(uid, { app, kind, id, payload }) {
   if (kind === 'collection') {
     try {
       await recordScore(store, app, uid, { gelt: payload.purse });
-    } catch {
+    } catch (err) {
+      if (err instanceof LeaderboardConflict) return { error: err.message, status: 409 };
       console.error('Could not update leaderboard from collection save.');
     }
   }

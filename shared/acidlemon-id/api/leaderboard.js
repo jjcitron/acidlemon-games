@@ -1,14 +1,23 @@
 // Public rankings and authenticated best-of scores for apps with a leaderboard.
 import { appOrNull } from '../lib/apps.js';
 import { cors, methodGuard, readJson, send } from '../lib/http.js';
-import { listEntries, recordScore, validateScore } from '../lib/leaderboard.js';
+import { LeaderboardConflict, listEntries, recordScore, validateScore } from '../lib/leaderboard.js';
+import { leaderboardRetryAfter } from '../lib/leaderboard-limit.js';
 import { readSession } from '../lib/session.js';
 import * as store from '../lib/store.js';
 
 export default async function handler(req, res) {
   const methods = ['GET', 'POST'];
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Vary', 'Origin');
   if (cors(req, res, methods)) return;
   if (methodGuard(req, res, methods)) return;
+
+  const retryAfter = leaderboardRetryAfter(req);
+  if (retryAfter) {
+    res.setHeader('Retry-After', String(retryAfter));
+    return send(res, 429, { error: 'Too many leaderboard requests.' });
+  }
 
   const posting = req.method === 'POST';
   const session = posting ? readSession(req) : null;
@@ -22,7 +31,11 @@ export default async function handler(req, res) {
 
   if (!posting) {
     try {
-      return send(res, 200, { entries: await listEntries(store, app, input.limit) });
+      const entries = await listEntries(store, app, input.limit);
+      const cachePolicy = 'public, max-age=0, s-maxage=5, stale-while-revalidate=10';
+      res.setHeader('Cache-Control', cachePolicy);
+      res.setHeader('CDN-Cache-Control', cachePolicy);
+      return send(res, 200, { entries });
     } catch {
       return send(res, 500, { error: 'Could not load leaderboard.' });
     }
@@ -32,7 +45,11 @@ export default async function handler(req, res) {
   if (error) return send(res, 400, { error });
   try {
     return send(res, 200, { entry: await recordScore(store, app, session.uid, input) });
-  } catch {
+  } catch (err) {
+    if (err instanceof LeaderboardConflict) {
+      res.setHeader('Retry-After', '1');
+      return send(res, 409, { error: err.message });
+    }
     return send(res, 500, { error: 'Could not post score.' });
   }
 }
