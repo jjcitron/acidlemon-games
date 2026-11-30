@@ -49,7 +49,13 @@ test('a public CDN body with a stale ETag cannot authorize an overwrite', async 
 test('a snapshot lookup uses two Blob requests, or one if the board is missing', async () => {
   requests.length = 0;
   assert.deepEqual(await getSnapshot(pathname), { score: 200 });
-  assert.deepEqual(requests.splice(0), [['head', pathname], ['fetch', `${url}?v=new`]]);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[0], ['head', pathname]);
+  assert.equal(requests[1][0], 'fetch');
+  const snapshotUrl = new URL(requests[1][1]);
+  assert.equal(snapshotUrl.pathname, `/${pathname}`);
+  assert.match(snapshotUrl.searchParams.get('v'), /^[0-9a-f-]+$/);
+  requests.length = 0;
   originEtag = null;
   assert.equal(await getSnapshot(pathname), null);
   assert.deepEqual(requests, [['head', pathname]]);

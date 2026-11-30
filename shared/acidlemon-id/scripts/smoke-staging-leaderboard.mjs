@@ -9,7 +9,7 @@ const base = new URL(ACIDLEMON_STAGING_URL);
 assert.equal(base.protocol, 'https:');
 assert.ok(base.hostname === 'id-staging.acidlemon.com'
   || /^acidlemon-id-staging(?:-[a-z0-9-]+)?\.vercel\.app$/.test(base.hostname),
-'Use an acidlemon-id-staging deployment.');
+  'Use an acidlemon-id-staging deployment.');
 
 const app = 'dreidel';
 const headers = { 'Content-Type': 'application/json' };
