@@ -70,6 +70,11 @@ The browser sends requests to `https://id.acidlemon.com` with `credentials: 'inc
 | `GET /api/leaderboard?app=dreidel` | Public `200 { entries: [{ name, gelt, wins }] }`. Optional `limit` defaults to 10 and is clamped to 1–50. |
 | `POST /api/leaderboard` with `{ app: 'dreidel', gelt, wins }` | `200 { entry }` with `{ name, gelt, wins }`, `401 { error: 'Sign in to post scores.' }` for a guest, or `400 { error }` for invalid input |
 
+Successful GETs are eligible for shared caching for 5 seconds, with up to 10 seconds of stale
+serving during revalidation. Each function instance limits origin traffic per IP to 60 GETs and
+30 POSTs per fixed minute. A throttled request returns `429 { error }` and `Retry-After`.
+If a POST exhausts its conflict retries, it returns `409 { error }` with `Retry-After`.
+
 The collection payload defaults to
 `{ purse: 0, equipped: 'walnut', owned: ['walnut'], israel: false }`. The client already
 posts its purse through the save route. The leaderboard stores a player's best gelt and best

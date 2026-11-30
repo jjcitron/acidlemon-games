@@ -90,6 +90,7 @@ collides with Sumi's existing `users/`, `usernames/`, `levels/`, and `tokens/` o
 | `user_apps` | `id/user-apps/{user_id}/{app}.json` |
 | `saves` | `id/saves/{app}/{user_id}/{kind}/{save_id}.json` |
 | leaderboard entries | `id/leaderboard/{app}/{user_id}.json` |
+| leaderboard top 50 | `id/leaderboard-top/{app}/{opaque_board_id}.json` |
 | player preferences | `id/prefs/{user_id}.json` |
 | login token (transient, 15 min, one-time) | `id/tokens/{token}.json` |
 | resend cooldown (transient, 60 s) | `id/tokens/by-user/{user_id}.json` |
@@ -114,6 +115,15 @@ timestamp. Rankings use descending gelt, descending wins, then ascending `update
 `GET /api/leaderboard?app=dreidel` exposes only `{ name, gelt, wins }` per entry. The name is a
 sanitized username or a stable `Spinner XXXX` pseudonym derived from the opaque user id.
 Account deletion removes exact leaderboard paths for the user in every registered app.
+The service updates a top-50 snapshot on score writes and refreshes it on account deletion.
+The snapshot key is derived from the same secret as user IDs because the snapshot contains opaque
+user IDs internally. The HTTP response continues to expose only public entry fields.
+
+To activate snapshot reads for boards with existing scores, run
+`node scripts/rebuild-leaderboards.mjs` from the service directory using the target environment's
+existing Blob and ID configuration before exposing the deployment. Rerun it after the last
+deployment that writes only per-player rows stops serving writes. The first score write also
+builds the snapshot when it is missing.
 
 ## Player preferences
 
