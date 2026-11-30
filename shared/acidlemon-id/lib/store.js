@@ -2,7 +2,8 @@
 // Each record is its own object at a deterministic path, so concurrent writers never collide.
 // The store is public; sensitive records are keyed by unguessable HMAC hashes / random tokens so
 // their URLs aren't enumerable. We read them back by exact pathname.
-import { BlobNotFoundError, BlobPreconditionFailedError, del, get, head, list, put } from '@vercel/blob';
+import { randomUUID } from 'node:crypto';
+import { BlobNotFoundError, BlobPreconditionFailedError, del, head, list, put } from '@vercel/blob';
 
 // The public Blob store's read-write token. Vercel named it PUBLIC_READ_WRITE_TOKEN (the BLOB_
 // prefix was taken by the old private store); prefer it, fall back to the conventional name.
@@ -21,12 +22,49 @@ export async function putJson(pathname, data, { allowOverwrite = true, ifMatch }
   });
 }
 
-// Pair the payload with the ETag from the same read so a stale payload can't overwrite newer data.
-export async function getJsonVersioned(pathname) {
-  const result = await get(pathname, { access: 'public', token: token(), useCache: false });
+async function metadata(pathname) {
+  try {
+    return await head(pathname, { token: token() });
+  } catch (err) {
+    if (err instanceof BlobNotFoundError) return null;
+    throw err;
+  }
+}
+
+const unquote = (etag) => etag?.replace(/^"|"$/g, '');
+
+// Key the public URL by the origin's ETag. A write must only use a body that matches that ETag.
+async function readBlobVersion(blob, bustCache = false) {
+  const url = new URL(blob.url);
+  url.searchParams.set('v', bustCache ? randomUUID() : blob.etag ?? randomUUID());
+  const res = await fetch(url, { cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Could not read Blob payload (${res.status}).`);
+  return { value: await res.json(), etag: res.headers.get('etag') };
+}
+
+// null is a missing record. undefined means it changed between metadata and payload reads.
+export async function getJsonVersioned(pathname, bustCache = false) {
+  const blob = await metadata(pathname);
+  if (!blob) return null;
+  if (!blob.etag) throw new Error('Blob metadata has no ETag.');
+  const result = await readBlobVersion(blob, bustCache);
+  if (!result || unquote(result.etag) !== unquote(blob.etag)) return undefined;
+  return { value: result.value, etag: blob.etag };
+}
+
+export async function getSnapshot(pathname) {
+  const blob = await metadata(pathname);
+  return blob ? (await readBlobVersion(blob))?.value ?? null : null;
+}
+
+// A list already supplies the URL and version needed for a write-side board rebuild.
+export async function readListedJson(blob) {
+  const result = await readBlobVersion(blob);
   if (!result) return null;
-  if (result.statusCode !== 200 || !result.blob.etag) throw new Error('Could not read Blob version.');
-  return { value: await new Response(result.stream).json(), etag: result.blob.etag };
+  if (blob.etag && unquote(result.etag) === unquote(blob.etag)) return result.value;
+  const current = await getJsonVersioned(blob.pathname, true);
+  return current ? current.value : current;
 }
 
 export async function putJsonIfCurrent(pathname, data, etag) {
