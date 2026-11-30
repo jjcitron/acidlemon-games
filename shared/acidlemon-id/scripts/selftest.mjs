@@ -350,6 +350,10 @@ ok('unknown app receipt is generic', accountDeletedMessage(null, {}).subject.inc
     blobs.add(`id/saves/cyberhell/${u}/pack/p1.json`);
   }
   const store = {
+    async getJsonVersioned() { return null; },
+    async listPrefix() { return []; },
+    async readListedJson() { return null; },
+    async putJsonIfCurrent() { return true; },
     async removePrefix(prefix) {
       const hit = [...blobs].filter((p) => p.startsWith(prefix));
       hit.forEach((p) => blobs.delete(p));
@@ -357,10 +361,10 @@ ok('unknown app receipt is generic', accountDeletedMessage(null, {}).subject.inc
     },
     async removeExact(pathname) { return blobs.delete(pathname) ? 1 : 0; },
   };
-  eq('removes every row for the user', await deleteAccountData(A, store), 7);
+  eq('removes every row for the user', await deleteAccountData(A, store, store), 7);
   ok('nothing of the user remains', [...blobs].every((p) => !p.includes(A)));
   eq('other user is untouched', [...blobs].filter((p) => p.includes(B)).length, 7);
-  eq('deleting again is a no-op', await deleteAccountData(A, store), 0);
+  eq('deleting again is a no-op', await deleteAccountData(A, store, store), 0);
 
   for (const bad of ['', undefined, null, '../x', 'abc', 'a'.repeat(33)]) {
     let threw = false;

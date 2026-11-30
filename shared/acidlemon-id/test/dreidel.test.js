@@ -11,6 +11,7 @@ if (typeof mock.module !== 'function') {
 delete process.env.DREIDEL_ORIGIN;
 const state = {
   blobs: new Map(), versions: new Map(), revision: 0,
+  snapshotFetches: 0, listCalls: 0, snapshotConflicts: 0,
   failLeaderboardWrites: false, conflictNextLeaderboardPut: false,
 };
 const clone = (value) => value == null ? null : structuredClone(value);
@@ -27,6 +28,12 @@ mock.module('../lib/store.js', {
   cache: true,
   exports: {
     async getJson(path) { return clone(state.blobs.get(path)); },
+    async getSnapshot(path) {
+      state.snapshotFetches += 1;
+      if (!state.blobs.has(path)) return null;
+      state.snapshotFetches += 1;
+      return clone(state.blobs.get(path));
+    },
     async getJsonVersioned(path) {
       return state.blobs.has(path) ? { value: clone(state.blobs.get(path)), etag: state.versions.get(path) } : null;
     },
@@ -34,6 +41,10 @@ mock.module('../lib/store.js', {
       if (state.failLeaderboardWrites) throw new Error('store down');
       const current = state.versions.get(path) ?? null;
       if (current !== etag) return false;
+      if (path.startsWith('id/leaderboard-top/') && state.snapshotConflicts > 0) {
+        state.snapshotConflicts -= 1;
+        return false;
+      }
       if (state.conflictNextLeaderboardPut) {
         state.conflictNextLeaderboardPut = false;
         write(path, {
@@ -47,9 +58,11 @@ mock.module('../lib/store.js', {
     },
     async putJson(path, value) { write(path, value); },
     async listPrefix(prefix) {
+      state.listCalls += 1;
       return [...state.blobs.keys()].filter((path) => path.startsWith(prefix)).map((pathname) => ({ pathname, url: pathname }));
     },
     async fetchJson(url) { return clone(state.blobs.get(url)); },
+    async readListedJson(blob) { return clone(state.blobs.get(blob.url)); },
     async removePrefix(prefix) {
       let count = 0;
       for (const path of state.blobs.keys()) {
@@ -63,7 +76,11 @@ mock.module('../lib/store.js', {
 mock.module('../lib/session.js', {
   cache: true,
   exports: {
-    readSession(req) { return req.headers?.cookie === 'signed' ? { uid: UID, email: EMAIL } : null; },
+    readSession(req) {
+      if (req.headers?.cookie === 'signed') return { uid: UID, email: EMAIL };
+      if (req.headers?.cookie === 'other-signed') return { uid: OTHER_UID, email: 'other@example.test' };
+      return null;
+    },
     clearCookie() { return 'session=; Max-Age=0'; },
   },
 });
@@ -82,7 +99,8 @@ mock.module('../lib/mailgun.js', {
 
 const { APPS, APP_IDS } = await import('../lib/apps.js');
 const { paths } = await import('../lib/schema.js');
-const { recordScore } = await import('../lib/leaderboard.js');
+const { rebuildLeaderboard, recordScore } = await import('../lib/leaderboard.js');
+const store = await import('../lib/store.js');
 const { default: saves } = await import('../api/saves/index.js');
 const { default: attach } = await import('../api/saves/attach.js');
 const { default: leaderboard } = await import('../api/leaderboard.js');
@@ -113,12 +131,16 @@ function response() {
   };
 }
 
-async function call(handler, { method = 'GET', url = '/', body, cookie = '', origin = ORIGIN, headers = {} } = {}) {
+let client = 0;
+async function call(handler, {
+  method = 'GET', url = '/', body, cookie = '', origin = ORIGIN, headers = {}, ip = `test-${client}`,
+} = {}) {
   const parsed = new URL(url, 'https://id.test');
   const req = {
     method, url: parsed.pathname + parsed.search,
     query: Object.fromEntries(parsed.searchParams), body,
     headers: { host: 'id.acidlemon.com', origin, cookie, ...headers },
+    socket: { remoteAddress: ip },
   };
   const res = response();
   await handler(req, res);
@@ -128,9 +150,13 @@ async function call(handler, { method = 'GET', url = '/', body, cookie = '', ori
 function collection(purse = 0) { return { ...COLLECTION, purse }; }
 
 beforeEach(() => {
+  client += 1;
   state.blobs.clear();
   state.versions.clear();
   state.revision = 0;
+  state.snapshotFetches = 0;
+  state.listCalls = 0;
+  state.snapshotConflicts = 0;
   state.failLeaderboardWrites = false;
   state.conflictNextLeaderboardPut = false;
 });
@@ -283,7 +309,7 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
       { name: EMAIL, gelt: 900, wins: 3, updated_at: '2026-01-02T00:00:00.000Z' },
       { name: 'Early', gelt: 900, wins: 3, updated_at: '2026-01-01T00:00:00.000Z' },
       { name: 'More Wins', gelt: 900, wins: 4, updated_at: '2026-01-03T00:00:00.000Z' },
-      ...Array.from({ length: 57 }, (_, i) => ({
+      ...Array.from({ length: 297 }, (_, i) => ({
         name: 'Player', gelt: 890 - i, wins: i % 4, updated_at: '2026-01-01T00:00:00.000Z',
       })),
     ];
@@ -291,8 +317,14 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
       const uid = String(i + 1).padStart(32, '0');
       write(paths.leaderboardEntry('dreidel', uid), { ...row, user_id: uid, app: 'dreidel' });
     });
+    await rebuildLeaderboard(store, 'dreidel');
+    const listsBeforeGet = state.listCalls;
     const result = await call(leaderboard, { url: '/api/leaderboard?app=dreidel' });
     assert.equal(result.res.statusCode, 200);
+    assert.equal(state.snapshotFetches, 2);
+    assert.equal(state.listCalls, listsBeforeGet);
+    assert.match(result.res.headers['cache-control'], /s-maxage=5, stale-while-revalidate=10/);
+    assert.equal(result.res.headers['cdn-cache-control'], result.res.headers['cache-control']);
     assert.equal(result.res.headers['access-control-allow-origin'], ORIGIN);
     assert.equal(result.res.headers['access-control-allow-credentials'], 'true');
     assert.equal(result.data.entries.length, 10);
@@ -384,7 +416,6 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
 
   test('merges overlapping writes and retries a compare-and-swap conflict', async () => {
     write(paths.user(UID), { username: EMAIL });
-    const store = await import('../lib/store.js');
     await Promise.all([
       recordScore(store, 'dreidel', UID, { gelt: 100, wins: 2 }),
       recordScore(store, 'dreidel', UID, { gelt: 200, wins: 1 }),
@@ -400,14 +431,65 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     assert.equal(row.name, `Spinner ${UID.slice(0, 4).toUpperCase()}`);
   });
 
+  test('20 parallel posts retain both players’ independent bests after snapshot conflicts', async () => {
+    await rebuildLeaderboard(store, 'dreidel');
+    state.snapshotConflicts = 80;
+    const posts = Array.from({ length: 20 }, (_, i) => call(leaderboard, {
+      method: 'POST', url: '/api/leaderboard',
+      cookie: i % 2 ? COOKIE : 'other-signed',
+      body: { app: 'dreidel', gelt: 100 + i, wins: 20 - i },
+    }));
+    const results = await Promise.all(posts);
+    assert.deepEqual(results.map(({ res }) => res.statusCode), Array(20).fill(200));
+    assert.equal(state.snapshotConflicts, 0);
+    assert.ok(state.listCalls > 1, 'contention exercised snapshot reconciliation');
+    const { data } = await call(leaderboard, { url: '/api/leaderboard?app=dreidel' });
+    assert.deepEqual(data.entries.map(({ gelt, wins }) => [gelt, wins]), [[119, 19], [118, 20]]);
+  });
+
+  test('exhausted snapshot conflicts return a retryable 409 and keep the saved best', async () => {
+    state.snapshotConflicts = Infinity;
+    const request = {
+      method: 'POST', url: '/api/leaderboard', cookie: COOKIE,
+      body: { app: 'dreidel', gelt: 500, wins: 2 },
+    };
+    const { res } = await call(leaderboard, request);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.headers['retry-after'], '1');
+    assert.equal(state.blobs.get(paths.leaderboardEntry('dreidel', UID)).gelt, 500);
+
+    state.snapshotConflicts = 0;
+    const retry = await call(leaderboard, request);
+    assert.equal(retry.res.statusCode, 200);
+    const { data } = await call(leaderboard, { url: '/api/leaderboard?app=dreidel' });
+    assert.equal(data.entries[0].gelt, 500);
+  });
+
+  test('rate-limits GET and POST separately per IP and marks 429 responses as no-store', async (t) => {
+    t.mock.method(Date, 'now', () => 120_000);
+    const url = '/api/leaderboard?app=dreidel';
+    for (const [method, limit] of [['GET', 60], ['POST', 30]]) {
+      const request = { method, url, body: { app: 'dreidel', gelt: 1, wins: 0 }, cookie: COOKIE };
+      for (let i = 0; i < limit; i++) {
+        assert.equal((await call(leaderboard, request)).res.statusCode, 200);
+      }
+      const { res } = await call(leaderboard, request);
+      assert.equal(res.statusCode, 429);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      assert.equal(res.headers['cdn-cache-control'], undefined);
+      assert.match(res.headers['retry-after'], /^\d+$/);
+      assert.equal((await call(leaderboard, { ...request, ip: 'another-client' })).res.statusCode, 200);
+    }
+  });
+
   test('account deletion removes this player’s leaderboard rows and leaves other players intact', async () => {
     const mine = paths.leaderboardEntry('dreidel', UID);
     const theirs = paths.leaderboardEntry('dreidel', OTHER_UID);
     const mySave = paths.save('dreidel', UID, 'collection', 'main');
     const otherSave = paths.save('dreidel', OTHER_UID, 'collection', 'main');
     const otherApp = paths.leaderboardEntry('sumi', UID);
-    write(mine, { user_id: UID });
-    write(theirs, { user_id: OTHER_UID });
+    await recordScore(store, 'dreidel', UID, { gelt: 20 });
+    await recordScore(store, 'dreidel', OTHER_UID, { gelt: 10 });
     write(mySave, { user_id: UID });
     write(otherSave, { user_id: OTHER_UID });
     write(otherApp, { user_id: UID });
@@ -421,5 +503,7 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     assert.equal(state.blobs.has(otherApp), false);
     assert.equal(state.blobs.has(theirs), true);
     assert.equal(state.blobs.has(otherSave), true);
+    const { data } = await call(leaderboard, { url: '/api/leaderboard?app=dreidel' });
+    assert.deepEqual(data.entries.map(({ gelt }) => gelt), [10]);
   });
 });
