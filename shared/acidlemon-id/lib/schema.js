@@ -1,6 +1,7 @@
 // Record shapes and blob paths for the shared identity store. See SCHEMA.md for the canonical
 // logical schema (users / user_apps / saves) and how these paths map onto it.
 import { APPS, isApp } from './apps.js';
+import { userId } from './ids.js';
 
 export const SAVE_KINDS = ['level', 'fighter', 'pack', 'collection'];
 
@@ -20,6 +21,7 @@ export const paths = {
     kind ? `id/saves/${app}/${uid}/${kind}/` : `id/saves/${app}/${uid}/`,
   leaderboardEntry: (app, uid) => `id/leaderboard/${app}/${uid}.json`,
   leaderboardPrefix: (app) => `id/leaderboard/${app}/`,
+  leaderboardTop: (app) => `id/leaderboard-top/${app}/${userId(`leaderboard-top:${app}`)}.json`,
   loginToken: (token) => `id/tokens/${token}.json`,
   loginCooldown: (uid) => `id/tokens/by-user/${uid}.json`,
 };
