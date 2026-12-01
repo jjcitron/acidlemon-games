@@ -48,6 +48,13 @@ Also follow loop/policy/STARTUP.md (operating manual) and the Acidlemon studio w
 - `3d-harrier/`: vanilla ES-module Three.js app; `src/engine/` contains projection, tracking, input, and audio, while `src/game/` contains world, player, entities, HUD, and stage management.
 - `shared/acidlemon-id/`: shared service code in `lib/` and `api/`, browser client in `client/`, and checks in `scripts/` and `test/`.
 
+## Pointers
+- Status: docs/agent/STATUS.md
+- Decisions and rejections (don't re-propose): docs/agent/DECISIONS.md
+- Traps and lessons: docs/agent/LESSONS.md
+- Shared modules this game uses: studio-kit/SHARED-REGISTRY.md
+- Studio kit documentation: studio-kit/README.md
+
 Codex / multi-agent entrypoint for this repo.
 
 ## Read first
