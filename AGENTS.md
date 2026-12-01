@@ -1,4 +1,52 @@
+<!-- operating-manual:startup:begin -->
+## Operating manual startup adapter
+Read `loop/policy/STARTUP.md`, then `loop/policy/SHARED.md` from the repository root.
+Read `loop/policy/ROUTING.md` when selecting workers or crossing providers.
+Use the read-only preflight for claim-history summaries; never dump full host boards or ledgers into model context.
+Those policies override only obsolete shared process, model, or budget defaults; local project safety and product laws remain in force.
+Discover `AGENTS.md`, `CLAUDE.md`, `CODEX.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present, then follow `ROUTING.md`, `loop/coordination.md`, `loop/contract.md`, and the existing `loop/guardrails/verify.sh` or `verify.ps1` gate.
+Check the nearest nested `AGENTS.md` before working in a subtree and use the existing claims/coordination references for shared files.
+This is the native repository entrypoint adapter.
+<!-- operating-manual:startup:end -->
+
 # AGENTS.md
+<!-- studio-kit:begin (managed by acidlemon-games/studio-kit; edit there, not here) -->
+Read first, always: this file. Then only the docs/agent file your task touches. Never read every file "to get context".
+Also follow loop/policy/STARTUP.md (operating manual) and the Acidlemon studio workflow.
+
+## Who you're working for
+- Joel designs and plays; he doesn't read the code. Plain words, answer first, 5 lines max.
+- Show, don't claim: stills/video for anything visual, tests and numbers for the rest. Say what you couldn't check.
+- Ask only when it's Joel's call (looks, balance, lore, what goes in, spend, shipping). Do the obvious engineering yourself.
+- New ideas go in docs/agent/IDEAS.md. Don't build them unasked.
+
+## Hard rules
+- Commit as Joel Citron <jcitron@aimediagroup.com>. Never push to main/master/prod. Never force-push. Work lands in integration/approved via PR.
+- Stage files by name. No `git add -A`. No screenshots over 500 KB in git. Never commit node_modules.
+- Every game change: CHANGELOG.md line + version bump + commit + STATUS.md update (docs/agent/routines/finish-a-change.md).
+- Never change a test just to make it pass. A failing test outside your change: stop and report.
+- Only permissive licences (CC0, CC-BY, MIT, BSD, Apache, zlib, OFL). Read each file's own licence line.
+- Acidlemon game rules: no tints/recolours, no photo-real textures on low-poly, no A/T-pose, music pauses on blur, separate music/SFX sliders, touch fades with gamepad, levels unlocked on previews only.
+- Rules come only from Joel's words. If this file contradicts what Joel says now, Joel wins; record the change in DECISIONS.md.
+<!-- studio-kit:end -->
+
+## What this repository is / hosts
+- Acidlemon Games is the publisher source snapshot for two playable no-build browser prototypes: Sumi: Ink and Steel, a 2D samurai brawler, and 3D Harrier, a head-tracked rail shooter.
+- Sumi: Ink and Steel: https://samurai-action-game.vercel.app/
+- 3D Harrier: https://3d-harrier.vercel.app/
+- `shared/acidlemon-id/` is the shared identity and save service intended for `https://id.acidlemon.com`; its deployment is currently blocked on prerequisites in `shared/acidlemon-id/INTEGRATION.md`.
+
+## Running and testing
+- Serve Sumi: `cd sumi-ink-and-steel && python -m http.server 8000`, then open `http://127.0.0.1:8000/`.
+- Serve 3D Harrier: `cd 3d-harrier && python -m http.server 8765`, then open `http://localhost:8765/`.
+- 3D Harrier browser QA: from `3d-harrier/`, run `node scripts/run-browser-qa.mjs`; use `--profile signoff` for the longer performance/endurance profile.
+- Shared identity checks: from `shared/acidlemon-id/`, run `npm run check` and `npm test`.
+- Use HTTP localhost or HTTPS; camera and JSON fetch features do not work from `file://`.
+
+## How the code is built
+- `sumi-ink-and-steel/`: static site with `index.html`; runtime code is in `js/`, data in `data/`, and assets in `assets/`.
+- `3d-harrier/`: vanilla ES-module Three.js app; `src/engine/` contains projection, tracking, input, and audio, while `src/game/` contains world, player, entities, HUD, and stage management.
+- `shared/acidlemon-id/`: shared service code in `lib/` and `api/`, browser client in `client/`, and checks in `scripts/` and `test/`.
 
 Codex / multi-agent entrypoint for this repo.
 
