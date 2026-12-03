@@ -75,6 +75,10 @@ The `dreidel` app defaults to `https://spin.acidlemon.com` for magic-link return
 credentialed requests from both production game origins. The browser harness mocks preview ID
 traffic. A signed-in player can sync their collection, post solo and online wins, and choose an
 app-only leaderboard name. Guests can read the gelt and wins rankings for today and all time.
+Today uses a separate eligible-gelt checkpoint, so players with older lifetime scores
+earn credit from their first ranked win. Cold leaderboards build a snapshot on demand.
+When a scan needs another request, the API returns a retryable 503 until the ranking
+is complete. See [INTEGRATION.md](INTEGRATION.md) for the wire contract.
 
 The `frontlines` registry entry supplies its magic-link redirect and sender branding. Frontlines
 declares no cloud save kinds and its browser origin remains outside the CORS allowlist.
