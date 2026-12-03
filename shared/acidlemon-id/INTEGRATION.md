@@ -39,21 +39,23 @@ Requests from the production game use `https://id.acidlemon.com` with `credentia
 | `GET /api/leaderboard?app=dreidel` | Public `{ entries: [{ name, gelt, wins }] }` with an optional limit (default 10, maximum 50). |
 | `GET /api/leaderboard?app=dreidel&board=wins&period=today` | Adds `board`, `period` and today's Eastern date. Valid values are `gelt\|wins` and `today\|all`. |
 | Same board GET with `mine=1` | Adds the session player's one-based `ownRank` or `null` for the returned rows. It bypasses the shared cache. |
-| `POST /api/leaderboard` with `{ app: 'dreidel', gelt, wins, baseline? }` | `{ entry }` after recording a signed-in solo or online win. Supply the pre-win eligible `{ gelt, wins }` in `baseline` so the first score distinguishes synced progress from today's gain. A 409 is retryable with the same totals. |
+| `POST /api/leaderboard` with `{ app: 'dreidel', gelt, wins, baseline? }` | `{ entry }` after recording a signed-in solo or online win. Supply the pre-win eligible `{ gelt, wins }` in `baseline` to credit the award against the separate Today checkpoint. A 409 is retryable with the same totals. |
 | `GET /api/leaderboard-name?app=dreidel` | Signed-in player gets `{ name }`, with `null` for an unset name. |
 | `PUT /api/leaderboard-name?app=dreidel` with `{ name }` | Saves a per-app name and returns `{ name }`. Malformed names get 400 and updates within one minute get 429. |
 
 A collection PUT synchronizes device progress independently of leaderboard submission. Send
 the solo and online win gelt checkpoint in optional `rankedGelt` and all collection awards
-in `purse`. All-time score posts keep the full high-water values. Only daily increases
-are capped. See [SCHEMA.md](SCHEMA.md) for validation and legacy collection handling.
+in `purse`. The versioned server checkpoint lets a player's first ranked win earn
+Today gelt even if their old lifetime score is higher. The service keeps the full
+lifetime high-water values and caps daily increases. See [SCHEMA.md](SCHEMA.md) for
+validation and legacy collection handling.
 
-The first cold GET seeds up to 50 rows and returns 200 with entries. Bigger boards advance
-one page per attempt and skip shared caching until the snapshot is complete. Extended
-responses can return `pending: true` to invite a retry. Requests containing only `app`
-and optional `limit` keep the entries-only response throughout. Normal reads use one
-stored top-50 snapshot. The F1/F2 per-IP throttle remains 60 board GETs and 30 POSTs
-per minute per instance.
+Cold GETs seed up to 100 rows per attempt. A successful GET always returns a complete
+ranking, with only `{ entries }` for requests with `app` and optional `limit`. If a
+larger cold board needs additional requests to seed, GET returns 503 with
+`Retry-After: 1` and no entries. Retry the same request to advance the saved cursor.
+Warm reads use one stored top-50 snapshot. The F1/F2 per-IP throttle remains 60 board
+GETs and 30 POSTs per minute per instance.
 
 CORS still allows both `https://spin.acidlemon.com` and `https://dreidel.acidlemon.com`. Dreidel
 uses `Chanukah Spin <dreidel@games.acidlemon.com>`. Frontlines adds a registry row for redirects

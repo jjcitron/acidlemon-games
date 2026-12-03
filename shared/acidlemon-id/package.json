@@ -1,6 +1,6 @@
 {
   "name": "acidlemon-id",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Shared Acidlemon magic-link identity + saves for registered apps.",
   "type": "module",

@@ -1,5 +1,9 @@
 # Changelog
 
+## Acidlemon ID 0.2.2 · 2026-12-03
+
+- Credit migrated Dreidel players' Today gelt using a versioned eligible checkpoint. Build complete cold rankings across pages and return a retryable response when the scan needs more requests.
+
 ## Acidlemon ID 0.2.1 · 2026-12-03
 
 - Preserve full Dreidel lifetime scores, cap daily increases, and accept a synced ranking baseline. Seed cold rankings with bounded reads while keeping the legacy response shape. Pin ID dependencies for clean installs.

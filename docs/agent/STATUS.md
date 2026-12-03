@@ -1,5 +1,9 @@
 # Agent status
 
+## 2026-12-03 · Dreidel job 18, Ship A round 3
+
+The eligible score checkpoint lets older accounts earn Today gelt from their first ranked win and preserves lifetime bests. Cold boards seed two pages per attempt and only return entries once the scan is complete.
+
 ## 2026-12-03 · Dreidel job 18, Ship A round 2
 
 Lifetime rankings keep the full best gelt and win totals. The daily board uses the prior score or a first-post baseline and caps each increase at 80 gelt and one win. The collection can sync eligible gelt separately from the purse. Cold public GETs fill snapshots in bounded pages and retain the legacy entries-only response.

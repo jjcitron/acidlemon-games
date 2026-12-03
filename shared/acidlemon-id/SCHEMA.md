@@ -122,30 +122,36 @@ Signed-in score POSTs carry total eligible gelt and lifetime wins. Dreidel adds 
 An older collection without `rankedGelt` starts its eligible gelt at zero because the
 older purse mixes modes. Existing ranked rows keep their known bests.
 
-All-time rankings keep the full validated gelt and win high-water marks. A POST may include
-`baseline: { gelt, wins }` with the player's eligible totals before the game. Both baseline
-integers must be between zero and the corresponding posted totals. On the first POST the
-baseline separates earlier device or cloud progress from the gain for today. Older clients
-can omit it and use zero for a first POST. Once a row exists, the server uses its stored
-high-water marks. Reposting last round's totals can restore an undercounted lifetime row
-from its reported marks without re-awarding points today.
+All-time rankings keep the full validated gelt and win high-water marks. Clients can
+include `baseline: { gelt, wins }` with their eligible totals before the game. Both
+baseline integers must be between zero and the corresponding posted totals.
 
-Today's gains are the positive advances over those baselines on the server's calendar date
-in America/New_York, capped at **80 gelt and one win per POST**. A table has at most eight
-seats, ten starting gelt per seat and one winner. A repeat or stale total earns zero.
+The all-time source row stores an optional `eligible_gelt: { version: 1, gelt, wins }`
+checkpoint for Today. On the first ranked win, the baseline starts this checkpoint
+independently of the lifetime gelt best. On subsequent wins, the service compares
+against the higher of the saved checkpoint and the pre-win baseline. For rows written
+by the previous release, the reported win total prevents an already processed win
+from being credited again during rollout. The checkpoint can advance while lifetime
+totals stay the same. Clients that omit the baseline can still increase lifetime
+totals. Their posts use the legacy daily calculation until the account has an
+eligible checkpoint.
+
+Today's gains use the server's calendar date in America/New_York and are capped at
+**80 gelt and one win per POST**. A table has at most eight seats, ten starting gelt
+per seat and one winner. A repeat or stale total earns zero.
 Older daily rows are retained, and account deletion removes the player's source rows and
 ranked copies. Candle progress uses ET dates December 4–11, 2026, as a calendar-day
 simplification of sundown.
 
 Rankings sort by the selected score, then the other score, then earliest improvement.
-Each steady-state GET reads only snapshot metadata and its body. A missing snapshot
-initializes automatically with a page of up to 50 scores per attempt. Boards of up to
-50 rows finish on their first healthy request. Larger cold boards return provisional
-entries with `Cache-Control: no-store` while successive reads advance the cursor. Extended
-responses include `pending: true` during that scan. Legacy responses always carry
-`{ entries }` on success. Once the cursor is exhausted, the exact top 50 is served
-with a short cache. Writes use ETag checks and
-contention retries from F1/F2. Public entries carry the name, gelt and wins. Absent
+Each steady-state GET reads only snapshot metadata and its body. A cold GET seeds
+at most two 50-row pages per attempt and retries an ETag conflict once. Boards of up
+to 100 rows finish on their first healthy request. Larger cold boards save their
+cursor and return a non-cacheable 503 with `Retry-After: 1` and no entries while the
+scan is unfinished. The next GET resumes the scan. Once complete, the exact top 50
+uses a short cache. Successful legacy responses contain only `{ entries }`.
+Writes use ETag checks and contention retries from F1/F2. Public entries carry
+the name, gelt and wins. Absent
 a claimed name, the display uses `Spinner XXXX`. A claimed name must already be in
 Unicode NFKC form and consist of 3–16 letters, digits, spaces, underscores or hyphens.
 Validation rejects URLs, email addresses and common abusive terms.
