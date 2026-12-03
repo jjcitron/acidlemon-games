@@ -1,13 +1,21 @@
 // Score rules and snapshot updates take an injected store.
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { MAX_GELT, paths } from './schema.js';
+import { MAX_GELT, MAX_WINS, paths } from './schema.js';
 
-const MAX_WINS = 100_000;
 const TOP_SIZE = 50;
+const SEED_PAGE = 24;
 const FAST_ATTEMPTS = 4;
 const MAX_ATTEMPTS = 24;
 const inRange = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+const dateFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+// A full table starts with eight players at ten gelt each. One finished game awards one win.
+export const MAX_GELT_PER_WIN = 80;
+export const MAX_WINS_PER_POST = 1;
+export const easternDate = (now = new Date()) => dateFormat.format(now);
 
 export class LeaderboardConflict extends Error {
   constructor() {
@@ -21,14 +29,20 @@ export function validateScore({ gelt, wins }) {
   return null;
 }
 
-function displayName(username, uid) {
-  const clean = typeof username === 'string' ? username.replace(/[\p{Cc}\p{Cf}]/gu, '').trim() : '';
-  if (clean && !clean.normalize('NFKC').includes('@')) return Array.from(clean).slice(0, 24).join('');
-  return `Spinner ${uid.slice(0, 4).toUpperCase()}`;
+const bannedNames = /(?:fuck|shit|bitch|cunt|nigg|fagg|kike|chink|spic|trann|nazi)/i;
+export function validDisplayName(name) {
+  if (typeof name !== 'string' || name !== name.normalize('NFKC') || name !== name.trim()) return false;
+  const length = Array.from(name).length;
+  return length >= 3 && length <= 16 && /^[\p{L}\p{N} _-]+$/u.test(name)
+    && !/^www(?: |-|_|$)/i.test(name) && !bannedNames.test(name.replace(/[ _-]/g, ''));
+}
+
+function displayName(name, uid) {
+  return validDisplayName(name) ? name : `Spinner ${uid.slice(0, 4).toUpperCase()}`;
 }
 
 function publicEntry(row) {
-  return { name: displayName(row.name, row.user_id), gelt: row.gelt, wins: row.wins };
+  return { name: displayName(row.display_name, row.user_id), gelt: row.gelt, wins: row.wins };
 }
 
 function limitFor(limit) {
@@ -41,31 +55,53 @@ function limitFor(limit) {
 const isRankedRow = (row) => row && !validateScore(row) && typeof row.user_id === 'string'
   && /^[a-f0-9]{32}$/.test(row.user_id) && typeof row.updated_at === 'string';
 
-function topRows(rows) {
-  return rows
-    .filter(isRankedRow)
-    .sort((a, b) => b.gelt - a.gelt || b.wins - a.wins || a.updated_at.localeCompare(b.updated_at)
-      || a.user_id.localeCompare(b.user_id))
+function topRows(rows, board) {
+  const secondary = board === 'wins' ? 'gelt' : 'wins';
+  return rows.filter(isRankedRow)
+    .sort((a, b) => b[board] - a[board] || b[secondary] - a[secondary]
+      || a.updated_at.localeCompare(b.updated_at) || a.user_id.localeCompare(b.user_id))
     .slice(0, TOP_SIZE);
 }
 
-function snapshotRows(rows) {
-  return topRows(rows).map(({ user_id, name, gelt, wins, updated_at }) => ({
-    user_id, name: displayName(name, user_id), gelt, wins, updated_at,
+function snapshotRows(rows, board) {
+  return topRows(rows, board).map(({ user_id, display_name, gelt, wins, updated_at }) => ({
+    user_id, display_name: validDisplayName(display_name) ? display_name : null, gelt, wins, updated_at,
   }));
 }
 
-export function rankEntries(rows, limit) {
-  return topRows(rows).slice(0, limitFor(limit)).map(publicEntry);
+export function rankEntries(rows, limit, board = 'gelt') {
+  return topRows(rows, board).slice(0, limitFor(limit)).map(publicEntry);
 }
 
-export async function listEntries(store, app, limit) {
-  const snapshot = await store.getSnapshot(paths.leaderboardTop(app));
-  return rankEntries(snapshot?.rows ?? [], limit);
+function boardPaths(app, board, date) {
+  return {
+    prefix: date ? paths.leaderboardDayPrefix(app, date) : paths.leaderboardPrefix(app),
+    snapshot: paths.leaderboardSnapshot(app, board, date),
+    board,
+  };
 }
 
-async function update(store, pathname, merge) {
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+export async function listEntries(store, app, limit, { board = 'gelt', date, uid } = {}) {
+  const target = boardPaths(app, board, date);
+  let snapshot = await store.getSnapshot(target.snapshot);
+  if (snapshot?.cursor !== null) {
+    // One page per cold read. Persist progress so even a large legacy board converges
+    // on the exact top 50 without making any single public request scan all players.
+    snapshot = await updateVersioned(store, target.snapshot, async (current) => {
+      if (current?.cursor === null) return current;
+      const page = await store.listPage(target.prefix, SEED_PAGE, current?.cursor);
+      const rows = await readRows(store, page.blobs, target.prefix);
+      if (!rows) return undefined;
+      return { rows: combineRows(current?.rows, rows, target.board), cursor: page.cursor };
+    }, 2);
+  }
+  const ranked = topRows(snapshot.rows, board).slice(0, limitFor(limit));
+  return { entries: ranked.map(publicEntry), ownRank: ranked.findIndex((row) => row.user_id === uid) + 1,
+    pending: snapshot.cursor !== null };
+}
+
+export async function updateVersioned(store, pathname, merge, attempts = MAX_ATTEMPTS) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const fallback = attempt >= FAST_ATTEMPTS;
     const current = await store.getJsonVersioned(pathname, fallback);
     if (current !== undefined) {
@@ -75,7 +111,7 @@ async function update(store, pathname, merge) {
         if (await store.putJsonIfCurrent(pathname, value, current?.etag ?? null)) return value;
       }
     }
-    if (attempt + 1 < MAX_ATTEMPTS) {
+    if (attempt + 1 < attempts) {
       const cap = Math.min(200, 10 * 2 ** attempt);
       await delay(cap / 2 + Math.random() * cap / 2);
     }
@@ -83,86 +119,139 @@ async function update(store, pathname, merge) {
   throw new LeaderboardConflict();
 }
 
-function mergeBest(prior, row) {
-  if (!prior) return row;
-  const gelt = Math.max(prior.gelt, row.gelt);
-  const wins = Math.max(prior.wins, row.wins);
-  const improved = gelt !== prior.gelt || wins !== prior.wins;
-  if (!improved && row.name === prior.name) return prior;
-  return { ...row, gelt, wins, updated_at: improved ? row.updated_at : prior.updated_at };
-}
-
-async function readBoardRows(store, app) {
-  const prefix = paths.leaderboardPrefix(app);
-  const blobs = (await store.listPrefix(prefix))
-    .filter(({ pathname }) => /^[a-f0-9]{32}\.json$/.test(pathname.slice(prefix.length)));
+async function readRows(store, blobs, prefix) {
+  const exact = blobs.filter(({ pathname }) => /^[a-f0-9]{32}\.json$/.test(pathname.slice(prefix.length)));
   const rows = [];
-  for (let start = 0; start < blobs.length; start += 24) {
-    const batch = await Promise.all(blobs.slice(start, start + 24).map(store.readListedJson));
+  for (let start = 0; start < exact.length; start += SEED_PAGE) {
+    const batch = await Promise.all(exact.slice(start, start + SEED_PAGE).map(store.readListedJson));
     if (batch.includes(undefined)) return undefined;
     rows.push(...batch.filter(isRankedRow));
   }
   return rows;
 }
 
-export async function rebuildLeaderboard(store, app, removedUid) {
-  return update(store, paths.leaderboardTop(app), async (current) => {
-    const rows = removedUid && current && !current.rows.some((row) => row.user_id === removedUid)
-      ? current.rows
-      : await reconcileRows(store, app, null, removedUid);
-    if (!rows) return undefined;
-    // Even when the player wasn't ranked, fence any writer that read their row before deletion.
-    return { rows, revision: randomUUID() };
-  });
-}
-
-async function reconcileRows(store, app, current, removedUid, freshRow) {
-  const merged = new Map((current?.rows ?? []).map((row) => [row.user_id, row]));
-  const rows = await readBoardRows(store, app);
-  if (!rows) return undefined;
-  for (const row of rows) {
-    merged.set(row.user_id, mergeBest(merged.get(row.user_id), row));
+function combineRows(previous = [], fresh, board, removedUid) {
+  const merged = new Map(previous.map((row) => [row.user_id, row]));
+  for (const row of fresh) {
+    const current = merged.get(row.user_id);
+    // A board source only grows. Don't replace a newer score observed by a writer
+    // with an older value seen during a cold scan.
+    if (!current || row.gelt >= current.gelt && row.wins >= current.wins) merged.set(row.user_id, row);
   }
-  if (freshRow) merged.set(freshRow.user_id, mergeBest(merged.get(freshRow.user_id), freshRow));
   merged.delete(removedUid);
-  return snapshotRows([...merged.values()]);
+  return snapshotRows([...merged.values()], board);
 }
 
-async function projectScore(store, app, pathname) {
-  await update(store, paths.leaderboardTop(app), async (current, attempt) => {
-    // Read the player's row after reading the snapshot so a retry can't republish a deleted row.
-    const fresh = await store.getJsonVersioned(pathname, attempt >= FAST_ATTEMPTS);
-    if (fresh === undefined) return undefined;
-    if (!fresh) return current;
-    let ranked;
-    if (!current || attempt === FAST_ATTEMPTS) {
-      // Another scorer may have written their row but lost the snapshot race. Reconcile all bests.
-      ranked = await reconcileRows(store, app, current, undefined, fresh.value);
-    } else {
-      const otherRows = current.rows.filter((row) => row.user_id !== fresh.value.user_id);
-      ranked = snapshotRows([...otherRows, fresh.value]);
-    }
-    if (!ranked) return undefined;
-    if (current && JSON.stringify(ranked) === JSON.stringify(current.rows)) return current;
-    return { ...current, rows: ranked };
-  });
+async function reconcileRows(store, target, previous, removedUid, freshRow) {
+  const rows = await readRows(store, await store.listPrefix(target.prefix), target.prefix);
+  if (!rows) return undefined;
+  if (freshRow) rows.push(freshRow);
+  return combineRows(previous, rows, target.board, removedUid);
 }
 
-export async function recordScore(store, app, uid, { gelt, wins = 0 }) {
-  const pathname = paths.leaderboardEntry(app, uid);
-  const user = await store.getJson(paths.user(uid));
-  const name = displayName(user?.username, uid);
-  const row = await update(store, pathname, (prior) => {
-    if (prior && !isRankedRow(prior)) throw new Error('Could not read leaderboard score.');
-    return mergeBest(prior, {
-      user_id: uid,
-      app,
-      name,
-      gelt,
-      wins,
-      updated_at: new Date().toISOString(),
+export async function rebuildLeaderboard(store, app, removedUid, date) {
+  await Promise.all(['gelt', 'wins'].map((board) => {
+    const target = boardPaths(app, board, date);
+    return updateVersioned(store, target.snapshot, async (current) => {
+      if (removedUid && !current) return current;
+      const wasRanked = current?.rows.some((row) => row.user_id === removedUid);
+      const rows = removedUid && !wasRanked ? current.rows
+        : await reconcileRows(store, target, current?.rows, removedUid);
+      if (!rows) return undefined;
+      // A revision fences a writer that read an entry before account deletion.
+      return { rows, cursor: removedUid && !wasRanked ? current.cursor : null, revision: randomUUID() };
     });
+  }));
+  // The old F1/F2 board key remains readable by the prior branch. Remove its copy on deletion too.
+  if (removedUid && !date) {
+    await updateVersioned(store, paths.leaderboardTop(app), (current) => {
+      if (!current?.rows.some((row) => row.user_id === removedUid)) return current;
+      return { ...current, rows: current.rows.filter((row) => row.user_id !== removedUid), revision: randomUUID() };
+    });
+  }
+}
+
+async function projectScore(store, app, pathname, date) {
+  await Promise.all(['gelt', 'wins'].map((board) => {
+    const target = boardPaths(app, board, date);
+    return updateVersioned(store, target.snapshot, async (current, attempt) => {
+      // Read the player after the snapshot so a retry can't republish a deleted entry.
+      const fresh = await store.getJsonVersioned(pathname, attempt >= FAST_ATTEMPTS);
+      if (fresh === undefined) return undefined;
+      if (!fresh) return current;
+      const repair = attempt === FAST_ATTEMPTS;
+      const rows = repair ? await reconcileRows(store, target, current?.rows, undefined, fresh.value)
+        : combineRows(current?.rows, [fresh.value], board);
+      if (!rows) return undefined;
+      if (current && !repair && JSON.stringify(rows) === JSON.stringify(current.rows)) return current;
+      // Ordinary reads advance a cold cursor. A write-side conflict can reconcile in one pass.
+      return { ...current, rows, cursor: repair ? null : current?.cursor };
+    });
+  }));
+}
+
+function updateTotals(prior, { gelt, wins }, { date, now, uid, app }) {
+  const oldGelt = prior?.reported_gelt ?? prior?.gelt ?? 0;
+  const oldWins = prior?.reported_wins ?? prior?.wins ?? 0;
+  const geltDelta = Math.min(MAX_GELT_PER_WIN, Math.max(0, gelt - oldGelt));
+  const winsDelta = Math.min(MAX_WINS_PER_POST, Math.max(0, wins - oldWins));
+  if (prior && !geltDelta && !winsDelta) return prior;
+  const day = prior?.day?.date === date ? prior.day : null;
+  return {
+    user_id: uid, app, display_name: prior?.display_name ?? null,
+    name: displayName(prior?.display_name, uid),
+    gelt: Math.min(MAX_GELT, (prior?.gelt ?? 0) + geltDelta),
+    wins: Math.min(MAX_WINS, (prior?.wins ?? 0) + winsDelta),
+    reported_gelt: Math.max(oldGelt, gelt), reported_wins: Math.max(oldWins, wins),
+    updated_at: now,
+    day: geltDelta || winsDelta ? {
+      date, gelt: Math.min(MAX_GELT, (day?.gelt ?? 0) + geltDelta),
+      wins: Math.min(MAX_WINS, (day?.wins ?? 0) + winsDelta), updated_at: now,
+    } : null,
+  };
+}
+
+async function projectDay(store, app, uid, row) {
+  if (!row.day) return;
+  const { date, gelt, wins, updated_at } = row.day;
+  const pathname = paths.leaderboardDay(app, date, uid);
+  await updateVersioned(store, pathname, async (prior, attempt) => {
+    const lifetime = await store.getJsonVersioned(paths.leaderboardEntry(app, uid), attempt >= FAST_ATTEMPTS);
+    if (lifetime === undefined) return undefined;
+    if (!lifetime) return prior;
+    const name = lifetime.value.display_name;
+    const improved = !prior || gelt > prior.gelt || wins > prior.wins;
+    if (!improved && prior.display_name === name) return prior;
+    return {
+      user_id: uid, app, display_name: name, gelt: Math.max(prior?.gelt ?? 0, gelt),
+      wins: Math.max(prior?.wins ?? 0, wins), updated_at: improved ? updated_at : prior.updated_at,
+    };
   });
-  await projectScore(store, app, pathname);
+  await projectScore(store, app, pathname, date);
+}
+
+export async function recordScore(store, app, uid, { gelt, wins = 0 }, now = new Date()) {
+  const date = easternDate(now);
+  const pathname = paths.leaderboardEntry(app, uid);
+  const row = await updateVersioned(store, pathname, async (prior, attempt) => {
+    if (prior && !isRankedRow(prior)) throw new Error('Could not read leaderboard score.');
+    // A slower request from before midnight must not replace a newer date.
+    const scoringDate = prior?.day?.date > date ? prior.day.date : date;
+    const next = updateTotals(prior, { gelt, wins }, { date: scoringDate, now: now.toISOString(), uid, app });
+    const membership = await store.getJsonVersioned(paths.userApp(uid, app), attempt >= FAST_ATTEMPTS);
+    if (membership === undefined) return undefined;
+    const name = membership?.value.display_name ?? null;
+    return next.display_name === name ? next : { ...next, display_name: name, name: displayName(name, uid) };
+  });
+  // Retry of the same totals repairs a failed projection without re-awarding either total.
+  await Promise.all([projectScore(store, app, pathname), projectDay(store, app, uid, row)]);
   return publicEntry(row);
+}
+
+export async function updateLeaderboardName(store, uid, name) {
+  const app = 'dreidel';
+  const pathname = paths.leaderboardEntry(app, uid);
+  const row = await updateVersioned(store, pathname, (prior) =>
+    prior && { ...prior, name, display_name: name });
+  if (row) await Promise.all([projectScore(store, app, pathname), projectDay(store, app, uid, row)]);
 }

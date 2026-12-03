@@ -112,6 +112,12 @@ export async function fetchJson(url) {
   return res.json().catch(() => null);
 }
 
+// One bounded page, used to initialize a snapshot without an unbounded public GET.
+export async function listPage(prefix, limit, cursor) {
+  const page = await list({ prefix, cursor, limit, token: token() });
+  return { blobs: page.blobs, cursor: page.hasMore ? page.cursor : null };
+}
+
 // List blobs under a prefix (paginated; returns all pages flattened).
 export async function listPrefix(prefix) {
   const out = [];

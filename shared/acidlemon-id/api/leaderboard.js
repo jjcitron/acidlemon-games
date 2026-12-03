@@ -1,10 +1,15 @@
 // Public rankings and authenticated best-of scores for apps with a leaderboard.
 import { appOrNull } from '../lib/apps.js';
 import { cors, methodGuard, readJson, send } from '../lib/http.js';
-import { LeaderboardConflict, listEntries, recordScore, validateScore } from '../lib/leaderboard.js';
+import { easternDate, LeaderboardConflict, listEntries, recordScore, validateScore } from '../lib/leaderboard.js';
 import { leaderboardRetryAfter } from '../lib/leaderboard-limit.js';
 import { readSession } from '../lib/session.js';
 import * as store from '../lib/store.js';
+
+const cachePolicy = 'public, max-age=0, s-maxage=5, stale-while-revalidate=10';
+const easternTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
 
 export default async function handler(req, res) {
   const methods = ['GET', 'POST'];
@@ -30,13 +35,38 @@ export default async function handler(req, res) {
   if (!meta.leaderboard) return send(res, 400, { error: 'This app has no leaderboard.' });
 
   if (!posting) {
+    const { board = 'gelt', period = 'all' } = input;
+    if (!['gelt', 'wins'].includes(board) || !['today', 'all'].includes(period)) {
+      return send(res, 400, { error: 'Use board=gelt or wins, and period=today or all.' });
+    }
+    const now = new Date();
+    const date = period === 'today' ? easternDate(now) : undefined;
+    const personal = input.mine === '1';
     try {
-      const entries = await listEntries(store, app, input.limit);
-      const cachePolicy = 'public, max-age=0, s-maxage=5, stale-while-revalidate=10';
-      res.setHeader('Cache-Control', cachePolicy);
-      res.setHeader('CDN-Cache-Control', cachePolicy);
-      return send(res, 200, { entries });
-    } catch {
+      const { entries, ownRank, pending } = await listEntries(store, app, input.limit, {
+        board, date, uid: personal ? readSession(req)?.uid : undefined,
+      });
+      if (pending) {
+        res.setHeader('Retry-After', '1');
+        return send(res, 503, { error: 'Leaderboard is loading. Please retry.' });
+      }
+      // The shared cache must expire even its stale window before the ET date rolls.
+      if (!personal && (!date || easternTime.format(now) < '23:59:44')) {
+        res.setHeader('Cache-Control', cachePolicy);
+        res.setHeader('CDN-Cache-Control', cachePolicy);
+      }
+      const extended = input.board !== undefined || input.period !== undefined || personal;
+      return send(res, 200, {
+        entries,
+        ...(extended ? { board, period } : {}),
+        ...(date ? { date } : {}),
+        ...(personal ? { ownRank: ownRank || null } : {}),
+      });
+    } catch (err) {
+      if (err instanceof LeaderboardConflict) {
+        res.setHeader('Retry-After', '1');
+        return send(res, 503, { error: err.message });
+      }
       return send(res, 500, { error: 'Could not load leaderboard.' });
     }
   }

@@ -1,9 +1,11 @@
 // users + user_apps upserts. Per-app membership is its own record, never a column on the user —
 // one person plays more than one title and a single `app` field cannot represent that.
-import { getJson, putJson, listPrefix, fetchJson } from './store.js';
+import * as store from './store.js';
+const { getJson, putJson, listPrefix, fetchJson } = store;
 import { paths } from './schema.js';
 import { isApp } from './apps.js';
 import { userId } from './ids.js';
+import { updateVersioned } from './leaderboard.js';
 
 // Create the user if new, and stamp their membership in `app`. Idempotent.
 export async function touchUser(email, app) {
@@ -21,7 +23,11 @@ export async function touchUser(email, app) {
     username: prior?.username || null,
   });
 
-  if (isApp(app)) {
+  if (app === 'dreidel') {
+    await updateVersioned(store, paths.userApp(uid, app), (prior) => ({
+      ...prior, user_id: uid, app, first_seen_at: prior?.first_seen_at || now, last_seen_at: now,
+    }));
+  } else if (isApp(app)) {
     const priorApp = await getJson(paths.userApp(uid, app));
     await putJson(paths.userApp(uid, app), {
       user_id: uid,

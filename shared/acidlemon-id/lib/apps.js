@@ -52,6 +52,14 @@ export const APPS = {
     kinds: ['collection'],
     leaderboard: true,
   },
+  'frontlines': {
+    label: 'Cyberhell: Frontlines',
+    origin: 'https://frontlines.acidlemon.com',
+    browserCors: false,
+    accent: '#a5122f',
+    kinds: [],
+    from: 'Cyberhell: Frontlines <frontlines@games.acidlemon.com>',
+  },
   'acidlemon-com': {
     label: 'Acidlemon',
     origin: 'https://acidlemon.com',
@@ -78,6 +86,7 @@ export function allowedOrigins() {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const registered = APP_IDS.flatMap((id) => [APPS[id].origin, ...(APPS[id].extraOrigins || [])]);
+  const registered = APP_IDS.filter((id) => APPS[id].browserCors !== false)
+    .flatMap((id) => [APPS[id].origin, ...(APPS[id].extraOrigins || [])]);
   return [...new Set([...registered, ...extra])];
 }

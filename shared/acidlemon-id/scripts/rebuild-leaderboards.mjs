@@ -11,7 +11,7 @@ if (!process.env.ID_SECRET && !process.env.SESSION_SECRET) {
 
 for (const [app, meta] of Object.entries(APPS)) {
   if (meta.leaderboard) {
-    const { rows } = await rebuildLeaderboard(store, app);
-    console.log(`${app}: published ${rows.length} leaderboard entries`);
+    await rebuildLeaderboard(store, app);
+    console.log(`${app}: rebuilt all-time gelt and wins snapshots`);
   }
 }

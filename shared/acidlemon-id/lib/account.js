@@ -18,7 +18,7 @@ export function accountTargets(uid) {
     ],
     exact: [
       ...APP_IDS.map((app) => paths.leaderboardEntry(app, uid)),
-      paths.loginCooldown(uid), paths.prefs(uid), paths.user(uid),
+      paths.loginCooldown(uid), paths.leaderboardNameCooldown(uid), paths.prefs(uid), paths.user(uid),
     ],
   };
 }
@@ -34,7 +34,21 @@ export async function deleteAccountData(uid, store, leaderboardStore) {
   for (const [index, app] of APP_IDS.entries()) {
     removed += await store.removeExact(exact[index]);
     if (APPS[app].leaderboard) {
-      await rebuildLeaderboard(leaderboardStore ?? await import('./store.js'), app, uid);
+      const boards = leaderboardStore ?? await import('./store.js');
+      await rebuildLeaderboard(boards, app, uid);
+      const prefix = paths.leaderboardDaysPrefix(app);
+      const snapshots = paths.leaderboardSnapshotsPrefix(app);
+      const [dayRows, ranked] = await Promise.all([boards.listPrefix(prefix), boards.listPrefix(snapshots)]);
+      const mine = dayRows.filter(({ pathname }) => pathname.endsWith(`/${uid}.json`));
+      // Snapshot dates also cover a retry after the raw daily row was already removed.
+      const dates = new Set(ranked.map(({ pathname }) => pathname.slice(snapshots.length).split('/')[0]));
+      for (const { pathname } of mine) {
+        dates.add(pathname.slice(prefix.length).split('/')[0]);
+        removed += await store.removeExact(pathname);
+      }
+      for (const date of dates) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date)) await rebuildLeaderboard(boards, app, uid, date);
+      }
     }
   }
   for (const pathname of exact.slice(APP_IDS.length)) removed += await store.removeExact(pathname);

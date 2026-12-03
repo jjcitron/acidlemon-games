@@ -46,7 +46,7 @@ CREATE TABLE saves (
 ```
 
 `app` ids: `sumi`, `space-runner-3d`, `clash-of-steel-blades`, `cyberhell`, `cyberkart`,
-`dreidel`, `acidlemon-com`. The website has no save kinds and uses the shared account and
+`dreidel`, `frontlines`, `acidlemon-com`. The website has no save kinds and uses the shared account and
 preferences API. Save kinds are `level`, `fighter`, `pack`, and `collection`.
 
 A `kind` is only accepted for an app that declares it (`lib/apps.js` → `kinds`), so a Cyberhell
@@ -90,7 +90,7 @@ collides with Sumi's existing `users/`, `usernames/`, `levels/`, and `tokens/` o
 | `user_apps` | `id/user-apps/{user_id}/{app}.json` |
 | `saves` | `id/saves/{app}/{user_id}/{kind}/{save_id}.json` |
 | leaderboard entries | `id/leaderboard/{app}/{user_id}.json` |
-| leaderboard top 50 | `id/leaderboard-top/{app}/{opaque_board_id}.json` |
+| F1/F2 legacy leaderboard top 50 | `id/leaderboard-top/{app}/{opaque_board_id}.json` |
 | player preferences | `id/prefs/{user_id}.json` |
 | login token (transient, 15 min, one-time) | `id/tokens/{token}.json` |
 | resend cooldown (transient, 60 s) | `id/tokens/by-user/{user_id}.json` |
@@ -101,29 +101,38 @@ its local id through attach), and an unconstrained id could climb out of its pre
 
 ## Chanukah Spin collections and leaderboard
 
-Dreidel collections use save id `main`. The payload is a closed object with four required fields
-and defaults to `{ "purse": 0, "equipped": "walnut", "owned": ["walnut"], "israel": false }`.
-`purse` is an integer from 0 to 1,000,000. `owned` contains up to 64 unique skin ids matching
-`^[a-z0-9][a-z0-9-]{0,39}$`, `equipped` must be one of those ids, and `israel` is a boolean.
+Collections use save id `main`. A payload requires `purse` (integer 0–1,000,000), `owned`
+(up to 64 unique ids matching `^[a-z0-9][a-z0-9-]{0,39}$`), `equipped` (an owned id)
+and `israel` (boolean). It may also carry integer `wins` (0–100,000) and `nights` (unique
+integers 1–8). Old payloads without the optional fields still load. ETag-checked writes
+merge purse and wins by maximum, union owned skins and nights, and use the incoming equipment
+and region. Collection writes are independent of rankings.
 
-Each leaderboard record has `{ user_id, app, name, gelt, wins, updated_at }`. `gelt` (0 to
-1,000,000) and `wins` (0 to 100,000) are independent integer maxima. A collection save or
-attachment contributes its purse and leaves the best wins intact. `updated_at` is the
-server timestamp of the most recent improvement, with the first submission setting the initial
-timestamp. Rankings use descending gelt, descending wins, then ascending `updated_at`.
+| Data | Path |
+| --- | --- |
+| All-time source rows | `id/leaderboard/dreidel/{uid}.json` |
+| Daily source rows | `id/leaderboard-days/dreidel/{YYYY-MM-DD}/{uid}.json` |
+| Ranked top 50 | `id/leaderboard-boards/dreidel/{all-or-date}/{opaque-board-id}.json` |
+| Display name | `display_name` on `id/user-apps/{uid}/dreidel.json` |
+| Name update cooldown | `id/leaderboard-name-cooldown/{uid}.json` |
 
-`GET /api/leaderboard?app=dreidel` exposes only `{ name, gelt, wins }` per entry. The name is a
-sanitized username or a stable `Spinner XXXX` pseudonym derived from the opaque user id.
-Account deletion removes exact leaderboard paths for the user in every registered app.
-The service updates a top-50 snapshot on score writes and refreshes it on account deletion.
-The snapshot key is derived from the same secret as user IDs because the snapshot contains opaque
-user IDs internally. The HTTP response continues to expose only public entry fields.
+Signed-in score POSTs carry the reported purse and win totals. The server credits only
+positive advances beyond the last reported high-water marks, capped at **80 gelt and one
+win per POST**. A table has at most eight seats, ten starting gelt per seat and one
+winner. A repeat or stale total earns zero. Existing lifetime rows keep their credited
+scores. Today's counters add the same capped advances on the server's calendar date
+in America/New_York. Older daily rows are retained, and account deletion removes the
+player's source rows and ranked copies. Candle progress uses ET dates December 4–11,
+2026, as a calendar-day simplification of sundown.
 
-To activate snapshot reads for boards with existing scores, run
-`node scripts/rebuild-leaderboards.mjs` from the service directory using the target environment's
-existing Blob and ID configuration before exposing the deployment. Rerun it after the last
-deployment that writes only per-player rows stops serving writes. The first score write also
-builds the snapshot when it is missing.
+Rankings sort by the selected score, then the other score, then earliest improvement.
+Each steady-state GET reads only snapshot metadata and its body. A missing snapshot
+initializes automatically in pages of up to 24 scores per attempt. Once the cursor is
+exhausted, the exact top 50 is served with a short cache. Writes use ETag checks and
+contention retries from F1/F2. Public entries carry the name, gelt and wins. Absent
+a claimed name, the display uses `Spinner XXXX`. A claimed name must already be in
+Unicode NFKC form and consist of 3–16 letters, digits, spaces, underscores or hyphens.
+Validation rejects URLs, email addresses and common abusive terms.
 
 ## Player preferences
 

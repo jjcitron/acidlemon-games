@@ -3,7 +3,7 @@
 import * as store from './store.js';
 import { paths, validateSave, isSaveId } from './schema.js';
 import { randomId } from './ids.js';
-import { LeaderboardConflict, recordScore } from './leaderboard.js';
+import { LeaderboardConflict, updateVersioned } from './leaderboard.js';
 
 const { getJson, putJson, listPrefix, fetchJson } = store;
 
@@ -16,8 +16,23 @@ export async function putSave(uid, { app, kind, id, payload }) {
   if (!isSaveId(saveId)) return { error: 'Invalid save id.' };
 
   const path = paths.save(app, uid, kind, saveId);
-  const prior = await getJson(path);
   const now = new Date().toISOString();
+  if (kind === 'collection') {
+    try {
+      const save = await updateVersioned(store, path, (prior) => {
+        const merged = mergeCollection(prior?.payload, payload);
+        if (prior && JSON.stringify(prior.payload) === JSON.stringify(merged)) return prior;
+        return { id: saveId, user_id: uid, app, kind, payload: merged,
+          created_at: prior?.created_at || now, updated_at: now };
+      });
+      return { save };
+    } catch (err) {
+      if (err instanceof LeaderboardConflict) return { error: 'Collection changed during the update.', status: 409 };
+      throw err;
+    }
+  }
+
+  const prior = await getJson(path);
   const record = {
     id: saveId,
     user_id: uid,
@@ -29,16 +44,19 @@ export async function putSave(uid, { app, kind, id, payload }) {
   };
   await putJson(path, record);
 
-  // Both normal saves and guest attachment use this path. A score failure leaves the save intact.
-  if (kind === 'collection') {
-    try {
-      await recordScore(store, app, uid, { gelt: payload.purse });
-    } catch (err) {
-      if (err instanceof LeaderboardConflict) return { error: err.message, status: 409 };
-      console.error('Could not update leaderboard from collection save.');
-    }
-  }
   return { save: record };
+}
+
+function mergeCollection(previous, next) {
+  if (!previous) return next;
+  const owned = [...new Set([...previous.owned, ...next.owned])].slice(0, 64);
+  if (!owned.includes(next.equipped)) owned[owned.length - 1] = next.equipped;
+  const merged = { ...next, purse: Math.max(previous.purse, next.purse), owned };
+  if (Object.hasOwn(previous, 'wins') || Object.hasOwn(next, 'wins')) {
+    merged.wins = Math.max(previous.wins ?? 0, next.wins ?? 0);
+  }
+  if (previous.nights || next.nights) merged.nights = [...new Set([...previous.nights ?? [], ...next.nights ?? []])].sort((a, b) => a - b);
+  return merged;
 }
 
 export async function getSave(uid, app, kind, id) {

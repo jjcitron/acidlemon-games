@@ -41,12 +41,24 @@ export default async function handler(req, res) {
 
   const path = String(rec.next || '/');
   const safeNext = path.startsWith('/') && !path.startsWith('//') ? path : '/';
+  // Dreidel asks for auth=ok explicitly. Canonicalize it once and keep it before any fragment.
+  const dreidelNext = rec.app === 'dreidel' ? new URL('/', origin) : null;
+  if (dreidelNext) {
+    // Assign the parsed parts onto the trusted origin, even for paths containing backslashes.
+    const requested = new URL(safeNext, 'https://local.invalid');
+    if (requested.origin === 'https://local.invalid') {
+      dreidelNext.pathname = requested.pathname;
+      dreidelNext.search = requested.search;
+      dreidelNext.hash = requested.hash;
+    }
+    dreidelNext.searchParams.set('auth', 'ok');
+  }
   const sep = safeNext.includes('?') ? '&' : '?';
 
   res
     .writeHead(302, {
       'Set-Cookie': sessionCookie(rec.email),
-      Location: `${origin}${safeNext}${sep}auth=ok`,
+      Location: dreidelNext?.href ?? `${origin}${safeNext}${sep}auth=ok`,
     })
     .end();
 

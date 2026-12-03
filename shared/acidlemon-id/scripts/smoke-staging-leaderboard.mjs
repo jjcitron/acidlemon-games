@@ -36,19 +36,17 @@ async function lookup() {
 }
 
 const initial = await lookup();
-let purse = initial?.gelt ?? 950_000;
-assert.ok(purse <= 999_994, 'The dedicated staging player needs room for six score increases.');
+assert.ok(initial, 'Use a dedicated staging player with a saved name and existing score.');
+let { gelt, wins } = initial;
+assert.ok(gelt <= 999_994 && wins <= 99_994, 'The dedicated staging player needs room for six increases.');
 
 for (let run = 1; run <= 3; run++) {
-  for (let save = 0; save < 2; save++) {
-    await request('/api/saves', 'PUT', {
-      app, kind: 'collection', id: 'main',
-      payload: { purse: ++purse, equipped: 'walnut', owned: ['walnut'], israel: false },
-    });
+  for (let score = 0; score < 2; score++) {
+    await request('/api/leaderboard', 'POST', { app, gelt: ++gelt, wins: ++wins });
   }
   const entry = await lookup();
-  assert.equal(entry?.gelt, purse);
-  const { data } = await request('/api/leaderboard', 'POST', { app, gelt: purse - 1, wins: 0 });
-  assert.equal(data.entry.gelt, purse);
+  assert.deepEqual([entry?.gelt, entry?.wins], [gelt, wins]);
+  const { data } = await request('/api/leaderboard', 'POST', { app, gelt: gelt - 1, wins: wins - 1 });
+  assert.deepEqual([data.entry.gelt, data.entry.wins], [gelt, wins]);
   console.log(`Staging real-Blob smoke ${run}/3 passed`);
 }

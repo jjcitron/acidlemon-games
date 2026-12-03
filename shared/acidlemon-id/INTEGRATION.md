@@ -1,38 +1,8 @@
 # Deploying and consuming acidlemon-id
 
-## Status: code complete, deploy BLOCKED on things only Joel can do
+## Deployment status
 
-Nothing in this job was deployed, pushed, or published. The service is written and its offline
-logic is tested (`node scripts/selftest.mjs`). Mailgun delivery, Blob I/O, and the
-cross-host cookie are **unverified** — none of them can be exercised from the box copy. The
-blockers below are prerequisites, not defects.
-
-### Blockers
-
-1. **`id.acidlemon.com` does not exist yet.** Needs a new Vercel project rooted at
-   `shared/acidlemon-id`, plus the DNS record. Until then no registered client can consume the service.
-2. **`SESSION_SECRET` must be shared, and it is a secret nobody should copy around casually.**
-   The cookie is only valid across registered apps if every project that reads it signs with the
-   same
-   value. Today only the Sumi project has it. This is the one genuinely sensitive step.
-3. **`ID_SECRET` must be set to the *current* `SESSION_SECRET` value before `SESSION_SECRET` is
-   ever rotated.** User ids are an HMAC of the email under this key. Rotate without pinning it and
-   every existing Sumi user and every save is orphaned. See SCHEMA.md.
-4. **Mailgun sender.** Sumi already sends magic links from acidlemon.com, so the account and domain
-   are proven. What is unproven is whether that domain is verified for general sending or still on
-   sandbox/authorized-recipients — on sandbox, only allow-listed addresses receive a link, which
-   would make guest→account fail for real players. Someone with Mailgun access has to confirm.
-5. **Blob store scope.** The service writes under an `id/` prefix in Sumi's existing public store.
-   If the titles and website should not share one store, this needs its own store and token instead.
-
-## Deploy order
-
-1. New Vercel project, root `shared/acidlemon-id`, domain `id.acidlemon.com`.
-2. Set env from `.env.example` (names only in that file; never commit values).
-3. `node scripts/selftest.mjs` — must print `0 failed`.
-4. Smoke the real path by hand: request a link, click it, confirm the cookie lands on
-   `.acidlemon.com`, then `PUT /api/saves` and confirm a row appears.
-5. Only then wire a title.
+Production already serves the shared endpoints at `https://id.acidlemon.com`. Ship A has an offline candidate for the existing Vercel project rooted at `shared/acidlemon-id`. It reuses the project's configured session, Mailgun and Blob services. A staging smoke requires the staging deployment and dedicated preview Blob credentials. Mailgun delivery for Dreidel and Frontlines was exercised with a mock in this job.
 
 ## Wiring a title
 
@@ -57,42 +27,38 @@ For the other two titles, the same shape applies; neither is touched by this job
 
 ## Chanukah Spin (Dreidel)
 
-The browser sends requests to `https://id.acidlemon.com` with `credentials: 'include'` and uses
-`Content-Type: application/json` for JSON bodies.
+Requests from the production game use `https://id.acidlemon.com` with `credentials: 'include'` and JSON bodies. Browser QA uses a mocked ID transport. The cookie is Secure and SameSite=Lax on `.acidlemon.com`.
 
 | Request | Response |
 | --- | --- |
-| `GET /api/auth/me` | `200` with the user object or `401` for a guest |
-| `POST /api/auth/request` with `{ email, app: 'dreidel', next: '/?auth=ok' }` | `200 { ok: true }` or `{ error }` |
-| `POST /api/auth/logout` | `200 { ok: true }` and clears the shared cookie |
-| `PUT /api/saves` with `{ app: 'dreidel', kind: 'collection', id: 'main', payload: collection }` | `200 { save }`, `401` for the client's sign-in prompt, or `{ error }` |
-| `GET /api/saves?app=dreidel&kind=collection` | `200 { saves }` or `401` for a guest |
-| `GET /api/leaderboard?app=dreidel` | Public `200 { entries: [{ name, gelt, wins }] }`. Optional `limit` defaults to 10 and is clamped to 1–50. |
-| `POST /api/leaderboard` with `{ app: 'dreidel', gelt, wins }` | `200 { entry }` with `{ name, gelt, wins }`, `401 { error: 'Sign in to post scores.' }` for a guest, or `400 { error }` for invalid input |
+| `GET /api/auth/me` | Signed-in user or 401 |
+| `POST /api/auth/request` with `{ email, app: 'dreidel', next: '/?auth=ok' }` | `{ ok: true }`. Verification redirects to `https://spin.acidlemon.com/?auth=ok`. |
+| `POST /api/auth/logout` | `{ ok: true }` and clears the shared cookie |
+| `PUT /api/saves` with `{ app: 'dreidel', kind: 'collection', id: 'main', payload }` | `{ save }`. A guest receives 401. |
+| `GET /api/saves?app=dreidel&kind=collection` | `{ saves }`. A guest receives 401. |
+| `GET /api/leaderboard?app=dreidel` | Public `{ entries: [{ name, gelt, wins }] }` with an optional limit (default 10, maximum 50). |
+| `GET /api/leaderboard?app=dreidel&board=wins&period=today` | Adds `board`, `period` and today's Eastern date. Valid values are `gelt\|wins` and `today\|all`. |
+| Same board GET with `mine=1` | Adds the session player's one-based `ownRank` or `null` for the returned rows. It bypasses the shared cache. |
+| `POST /api/leaderboard` with `{ app: 'dreidel', gelt, wins }` | `{ entry }` after recording a signed-in solo or online win. 409 is retryable with the same totals. |
+| `GET /api/leaderboard-name?app=dreidel` | Signed-in player gets `{ name }`, with `null` for an unset name. |
+| `PUT /api/leaderboard-name?app=dreidel` with `{ name }` | Saves a per-app name and returns `{ name }`. Malformed names get 400 and updates within one minute get 429. |
 
-Successful GETs are eligible for shared caching for 5 seconds, with up to 10 seconds of stale
-serving during revalidation. Each function instance limits origin traffic per IP to 60 GETs and
-30 POSTs per fixed minute. A throttled request returns `429 { error }` and `Retry-After`.
-If a POST exhausts its conflict retries, it returns `409 { error }` with `Retry-After`.
+A collection PUT synchronizes device progress independently of leaderboard submission. See
+[SCHEMA.md](SCHEMA.md) for collection fields, score caps and snapshot behavior. A cold ranking
+with more than one page of players returns retryable 503 responses while advancing its cursor.
+Normal reads use one stored top-50 snapshot. The F1/F2 per-IP throttle remains 60 board GETs
+and 30 POSTs per minute per instance.
 
-The collection payload defaults to
-`{ purse: 0, equipped: 'walnut', owned: ['walnut'], israel: false }`. The client already
-posts its purse through the save route. The leaderboard stores a player's best gelt and best
-wins independently. Each Blob at `id/leaderboard/<app>/<uid>.json` contains
-`{ user_id, app, name, gelt, wins, updated_at }`.
+CORS still allows both `https://spin.acidlemon.com` and `https://dreidel.acidlemon.com`. Dreidel
+uses `Chanukah Spin <dreidel@games.acidlemon.com>`. Frontlines adds a registry row for redirects
+and sender branding using `Cyberhell: Frontlines <frontlines@games.acidlemon.com>`. Its
+browser origin remains outside the credentialed CORS allowlist. It currently declares zero save kinds.
 
-`https://spin.acidlemon.com` is the default magic-link redirect and registered origin.
-`DREIDEL_ORIGIN` overrides those for staging. Credentialed CORS always allows both
-`https://spin.acidlemon.com` and `https://dreidel.acidlemon.com`, including when the override is
-set. Add exact preview origins to `ACIDLEMON_EXTRA_ORIGINS` on the ID project.
-The session cookie still follows the browser's same-site rules, so use an `acidlemon.com`
-staging host for signed-in browser QA. Confirm Mailgun can send as
-`Chanukah Spin <dreidel@games.acidlemon.com>`. The new records use the existing Blob store
-without a database migration.
-
-Score writes use version checks from `@vercel/blob` 2.4.0, which requires Node.js 20 or later.
-They retry if a concurrent write changed the row. The public ranking can briefly lag after a
-Blob overwrite.
+The changes require no manual backfill or configuration changes on the existing project.
+To roll back ID, redeploy baseline `a8fd755`, deployment `dpl_8jrvUYTy5oPcQqoXyTHPtomPrSA3`.
+The older code ignores the new ranking and cooldown keys and reads collection payloads as stored.
+Its closed validator still applies to writes, so roll back the Dreidel client or keep its
+sign-in rollout closed before rolling back ID.
 
 ## Cutting Sumi over later (not this job)
 

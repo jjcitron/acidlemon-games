@@ -9,7 +9,7 @@ were not modified** — this is a copy that generalises them. Sumi keeps running
 until it is cut over in a later packet.
 
 - Schema and the guest→account flow: [`SCHEMA.md`](./SCHEMA.md)
-- Deploy prerequisites and the current blocker: [`INTEGRATION.md`](./INTEGRATION.md)
+- Client integration and rollback: [`INTEGRATION.md`](./INTEGRATION.md)
 
 ## Shape
 
@@ -28,7 +28,7 @@ lib/schema.js   record shapes, blob paths, validation, fighter-kit slots
 lib/users.js    users + user_apps upserts
 lib/account.js  account-deletion plan + sweep (store injected, so it is selftested offline)
 lib/saves.js    save read/write, guest attach
-lib/leaderboard.js  public rankings and per-player best scores
+lib/leaderboard.js  versioned score updates and bounded ranking snapshots
 lib/http.js     json/method helpers (from Sumi) + credentialed CORS
 lib/signinEvent.js  one anonymous signin_success line after a magic link is accepted
 
@@ -41,7 +41,8 @@ api/saves/index.js    GET ?app=&kind= | PUT       -> list / upsert  (401 = sign 
 api/saves/attach.js   POST { app, items[] }       -> fold guest work into the account
 api/prefs.js          GET | PUT                    -> read / validate and store account preferences
 api/leaderboard.js    GET ?app=&limit=              -> public { entries: [{ name, gelt, wins }] }
-                      POST { app, gelt, wins }     -> signed-in best scores as { entry }
+                      POST { app, gelt, wins }     -> signed-in scores as { entry }
+api/leaderboard-name.js   GET | PUT ?app=dreidel  -> read / set a leaderboard name
 
 client/acidlemon-id.js   browser client the titles import
 scripts/selftest.mjs     offline checks (no network, no deps)
@@ -65,20 +66,18 @@ if (r.needsSignIn) {
 `save()` stashes to `localStorage` *before* it calls the server, so an unauthenticated or failed
 save never costs the player their build.
 
-## Chanukah Spin
+## Chanukah Spin and Frontlines
 
-The `dreidel` app uses `https://spin.acidlemon.com` as its default magic-link redirect and
-registered origin. Set `DREIDEL_ORIGIN` on ID to override those for staging. Credentialed CORS
-always allows both `https://spin.acidlemon.com` and `https://dreidel.acidlemon.com`, including
-when the override is set. For Vercel previews, append each full origin (for example,
-`https://dreidel-git-feature-team.vercel.app`) to the comma-separated `ACIDLEMON_EXTRA_ORIGINS`
-on ID. Use exact origins without trailing slashes.
+The `dreidel` app defaults to `https://spin.acidlemon.com` for magic-link returns and allows
+credentialed requests from both production game origins. The browser harness mocks preview ID
+traffic. A signed-in player can sync their collection, post solo and online wins, and choose an
+app-only leaderboard name. Guests can read the gelt and wins rankings for today and all time.
 
-The client saves one skin collection at `id: 'main'`. Saving or attaching it posts the player's
-best purse automatically. Signed-in players can also post gelt and wins directly. The leaderboard
-is public and currently available for Dreidel. It stores one Blob row per player and app with
-`{ user_id, app, name, gelt, wins, updated_at }` and exposes `{ name, gelt, wins }` per entry.
-See the [Dreidel client contract](./INTEGRATION.md#chanukah-spin-dreidel).
+The `frontlines` registry entry supplies its magic-link redirect and sender branding. Frontlines
+declares no cloud save kinds and its browser origin remains outside the CORS allowlist.
+
+See the [Dreidel client contract and rollback](./INTEGRATION.md#chanukah-spin-dreidel) and
+[collection and leaderboard schema](./SCHEMA.md#chanukah-spin-collections-and-leaderboard).
 
 ## Account deletion (Apple 5.1.1(v))
 
@@ -108,13 +107,10 @@ node scripts/selftest.mjs
 npm test
 ```
 
-`npm test` covers the sign-in event and Dreidel routes using a stubbed store without network
-access. Offline assertions cover schema rules, preferences and body limits, fighter-kit slots, blob paths,
+`npm test` covers sign-in, app contracts, Dreidel rankings and Blob ETag behavior with mocks. Offline assertions cover schema rules, preferences and body limits, fighter-kit slots, blob paths,
 cookie attributes, session tamper-resistance, id stability, app registration, Mailgun sender/receipt
-copy and the account-deletion sweep (against an in-memory store). Runs with no dependencies
-installed and no network, so it
-works on a box copy. It does **not** cover Mailgun delivery or Blob I/O — those need the real
-deploy and env, and are unverified here (see `INTEGRATION.md`).
+copy and the account-deletion sweep against an in-memory store. Mailgun delivery and real Blob I/O
+require staging credentials and are tracked in [INTEGRATION.md](./INTEGRATION.md).
 
 ## Rules this service keeps
 

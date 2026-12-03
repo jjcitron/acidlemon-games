@@ -22,6 +22,12 @@ export const paths = {
   leaderboardEntry: (app, uid) => `id/leaderboard/${app}/${uid}.json`,
   leaderboardPrefix: (app) => `id/leaderboard/${app}/`,
   leaderboardTop: (app) => `id/leaderboard-top/${app}/${userId(`leaderboard-top:${app}`)}.json`,
+  leaderboardDay: (app, date, uid) => `id/leaderboard-days/${app}/${date}/${uid}.json`,
+  leaderboardDaysPrefix: (app) => `id/leaderboard-days/${app}/`,
+  leaderboardDayPrefix: (app, date) => `id/leaderboard-days/${app}/${date}/`,
+  leaderboardSnapshot: (app, board, date) => `id/leaderboard-boards/${app}/${date || 'all'}/${userId(`leaderboard-board:${app}:${board}:${date || 'all'}`)}.json`,
+  leaderboardSnapshotsPrefix: (app) => `id/leaderboard-boards/${app}/`,
+  leaderboardNameCooldown: (uid) => `id/leaderboard-name-cooldown/${uid}.json`,
   loginToken: (token) => `id/tokens/${token}.json`,
   loginCooldown: (uid) => `id/tokens/by-user/${uid}.json`,
 };
@@ -85,6 +91,7 @@ export function kindAllowed(app, kind) {
 
 const MAX_PAYLOAD_BYTES = 512 * 1024;
 export const MAX_GELT = 1_000_000;
+export const MAX_WINS = 100_000;
 
 export function validateSave({ app, kind, payload }) {
   if (!isApp(app)) return 'Unknown app.';
@@ -102,8 +109,8 @@ const SKIN_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const isSkinId = (value) => typeof value === 'string' && SKIN_ID_RE.test(value);
 
 function validateCollection(payload) {
-  if (!isRecord(payload) || !hasOnlyKeys(payload, ['purse', 'equipped', 'owned', 'israel'])) {
-    return 'Collection must contain only purse, equipped, owned, and israel.';
+  if (!isRecord(payload) || !hasOnlyKeys(payload, ['purse', 'equipped', 'owned', 'israel', 'wins', 'nights'])) {
+    return 'Collection contains an unsupported field.';
   }
   const { purse, equipped, owned, israel } = payload;
   if (!Number.isInteger(purse) || purse < 0 || purse > MAX_GELT) {
@@ -115,6 +122,16 @@ function validateCollection(payload) {
   }
   if (!isSkinId(equipped) || !owned.includes(equipped)) return 'equipped must be an owned skin id.';
   if (typeof israel !== 'boolean') return 'israel must be a boolean.';
+  if (Object.hasOwn(payload, 'wins') && (!Number.isInteger(payload.wins) || payload.wins < 0 || payload.wins > MAX_WINS)) {
+    return `wins must be an integer from 0 to ${MAX_WINS}.`;
+  }
+  if (Object.hasOwn(payload, 'nights')) {
+    const { nights } = payload;
+    if (!Array.isArray(nights) || nights.length > 8 || new Set(nights).size !== nights.length
+        || !Array.from(nights).every((night) => Number.isInteger(night) && night >= 1 && night <= 8)) {
+      return 'nights must contain unique integers from 1 to 8.';
+    }
+  }
   return null;
 }
 

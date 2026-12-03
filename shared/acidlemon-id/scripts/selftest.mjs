@@ -27,7 +27,7 @@ const ok = (name, cond) => { if (cond) pass++; else fails.push(name); };
 const eq = (name, a, b) => ok(`${name} (got ${JSON.stringify(a)})`, a === b);
 
 // ---- app registry ----------------------------------------------------------
-eq('six titles and the website registered', APP_IDS.length, 7);
+eq('seven titles and the website registered', APP_IDS.length, 8);
 for (const id of ['sumi', 'space-runner-3d', 'clash-of-steel-blades', 'cyberhell', 'cyberkart', 'acidlemon-com']) {
   ok(`app ${id} exists`, isApp(id));
   if (id !== 'acidlemon-com') ok(`app ${id} has acidlemon origin`, APPS[id].origin.endsWith('.acidlemon.com'));
@@ -94,7 +94,7 @@ ok('oversized payload rejected',
     { name: 'Later', gelt: 5, wins: 4, updated_at: '2026-11-24' },
     { name: 'Earlier', gelt: 5, wins: 4, updated_at: '2026-11-23' },
     { name: 'Low Wins', gelt: 5, wins: 3, updated_at: '2026-11-22' },
-  ].map((row) => ({ ...row, user_id: userId(row.name) }));
+  ].map((row) => ({ ...row, display_name: row.name, user_id: userId(row.name) }));
   eq('leaderboard sorts by gelt, wins, then earliest update',
     rankEntries(rows).map((entry) => entry.name).join(','), 'Earlier,Later,Low Wins,Low Gelt');
   eq('zero leaderboard limit clamps to one', rankEntries(rows, '0').length, 1);
