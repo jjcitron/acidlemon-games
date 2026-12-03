@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { MAX_GELT, MAX_WINS, paths } from './schema.js';
 
 const TOP_SIZE = 50;
+const COLD_PAGES_PER_ATTEMPT = 2;
 const READ_BATCH = 24;
 const FAST_ATTEMPTS = 4;
 const MAX_ATTEMPTS = 24;
@@ -88,19 +89,25 @@ export async function listEntries(store, app, limit, { board = 'gelt', date, uid
   const target = boardPaths(app, board, date);
   let snapshot = await store.getSnapshot(target.snapshot);
   if (snapshot?.cursor !== null) {
-    // One page per cold read. Persist progress so even a large legacy board converges
-    // on the exact top 50 without making any single public request scan all players.
+    // Finish small migrations in one request. Persist a cursor for larger boards
+    // so each retry advances the scan without treating partial results as a ranking.
     snapshot = await updateVersioned(store, target.snapshot, async (current) => {
-      if (current?.cursor === null) return current;
-      const page = await store.listPage(target.prefix, TOP_SIZE, current?.cursor);
-      const rows = await readRows(store, page.blobs, target.prefix);
-      if (!rows) return undefined;
-      return { rows: combineRows(current?.rows, rows, target.board), cursor: page.cursor };
+      let cursor = current?.cursor;
+      let rows = current?.rows;
+      if (cursor === null) return current;
+      for (let page = 0; page < COLD_PAGES_PER_ATTEMPT && cursor !== null; page++) {
+        const listed = await store.listPage(target.prefix, TOP_SIZE, cursor);
+        const fresh = await readRows(store, listed.blobs, target.prefix);
+        if (!fresh) return undefined;
+        rows = combineRows(rows, fresh, target.board);
+        cursor = listed.cursor;
+      }
+      return { rows, cursor };
     }, 2);
   }
+  if (snapshot.cursor !== null) throw new LeaderboardConflict();
   const ranked = topRows(snapshot.rows, board).slice(0, limitFor(limit));
-  return { entries: ranked.map(publicEntry), ownRank: ranked.findIndex((row) => row.user_id === uid) + 1,
-    pending: snapshot.cursor !== null };
+  return { entries: ranked.map(publicEntry), ownRank: ranked.findIndex((row) => row.user_id === uid) + 1 };
 }
 
 export async function updateVersioned(store, pathname, merge, attempts = MAX_ATTEMPTS) {
@@ -196,20 +203,37 @@ async function projectScore(store, app, pathname, date) {
 function updateTotals(prior, { gelt, wins, baseline }, { date, now, uid, app }) {
   const oldGelt = prior?.reported_gelt ?? prior?.gelt ?? baseline?.gelt ?? 0;
   const oldWins = prior?.reported_wins ?? prior?.wins ?? baseline?.wins ?? 0;
-  // On a first post, the baseline separates synced progress from the latest game.
-  // The reported marks also recover totals from rows written with the earlier lifetime caps.
+  // The reported marks also recover totals from rows written with earlier lifetime caps.
   const lifetimeGelt = Math.max(prior?.gelt ?? 0, oldGelt, gelt);
   const lifetimeWins = Math.max(prior?.wins ?? 0, oldWins, wins);
-  const geltDelta = Math.min(MAX_GELT_PER_WIN, lifetimeGelt - oldGelt);
-  const winsDelta = Math.min(MAX_WINS_PER_POST, lifetimeWins - oldWins);
-  if (prior && lifetimeGelt === prior.gelt && lifetimeWins === prior.wins) return prior;
+  const checkpoint = prior?.eligible_gelt?.version === 1 ? prior.eligible_gelt : undefined;
+  let nextCheckpoint = checkpoint;
+  let earnedGelt = checkpoint ? 0 : lifetimeGelt - oldGelt;
+  let earnedWins = checkpoint ? 0 : lifetimeWins - oldWins;
+  if (baseline) {
+    // The baseline opts into the eligible score stream. A pre-checkpoint report
+    // may already have credited this win, even when its legacy gelt best was higher.
+    const previousGelt = Math.max(checkpoint?.gelt ?? 0, baseline.gelt);
+    const previousWins = Math.max(checkpoint?.wins ?? prior?.reported_wins ?? 0, baseline.wins);
+    earnedWins = Math.max(0, wins - previousWins);
+    const saturated = wins === MAX_WINS && (checkpoint || prior?.reported_wins !== MAX_WINS || gelt > oldGelt);
+    earnedGelt = earnedWins || saturated ? Math.max(0, gelt - previousGelt) : 0;
+    if (!checkpoint || gelt > checkpoint.gelt || wins > checkpoint.wins) {
+      nextCheckpoint = { version: 1, gelt: Math.max(gelt, previousGelt), wins: Math.max(wins, previousWins) };
+    }
+  }
+  const geltDelta = Math.min(MAX_GELT_PER_WIN, earnedGelt);
+  const winsDelta = Math.min(MAX_WINS_PER_POST, earnedWins);
+  const improved = !prior || lifetimeGelt !== prior.gelt || lifetimeWins !== prior.wins;
+  if (!improved && nextCheckpoint === checkpoint) return prior;
   const day = prior?.day?.date === date ? prior.day : null;
   return {
     user_id: uid, app, display_name: prior?.display_name ?? null,
     name: displayName(prior?.display_name, uid),
     gelt: lifetimeGelt, wins: lifetimeWins,
     reported_gelt: lifetimeGelt, reported_wins: lifetimeWins,
-    updated_at: now,
+    ...(nextCheckpoint ? { eligible_gelt: nextCheckpoint } : {}),
+    updated_at: improved ? now : prior.updated_at,
     day: geltDelta || winsDelta ? {
       date, gelt: Math.min(MAX_GELT, (day?.gelt ?? 0) + geltDelta),
       wins: Math.min(MAX_WINS, (day?.wins ?? 0) + winsDelta), updated_at: now,

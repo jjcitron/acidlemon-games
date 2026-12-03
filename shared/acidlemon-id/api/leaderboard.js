@@ -43,11 +43,11 @@ export default async function handler(req, res) {
     const date = period === 'today' ? easternDate(now) : undefined;
     const personal = input.mine === '1';
     try {
-      const { entries, ownRank, pending } = await listEntries(store, app, input.limit, {
+      const { entries, ownRank } = await listEntries(store, app, input.limit, {
         board, date, uid: personal ? readSession(req)?.uid : undefined,
       });
       // The shared cache must expire even its stale window before the ET date rolls.
-      if (!pending && !personal && (!date || easternTime.format(now) < '23:59:44')) {
+      if (!personal && (!date || easternTime.format(now) < '23:59:44')) {
         res.setHeader('Cache-Control', cachePolicy);
         res.setHeader('CDN-Cache-Control', cachePolicy);
       }
@@ -55,7 +55,6 @@ export default async function handler(req, res) {
       return send(res, 200, {
         entries,
         ...(extended ? { board, period } : {}),
-        ...(extended && pending ? { pending: true } : {}),
         ...(date ? { date } : {}),
         ...(personal ? { ownRank: ownRank || null } : {}),
       });
