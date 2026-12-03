@@ -103,10 +103,11 @@ its local id through attach), and an unconstrained id could climb out of its pre
 
 Collections use save id `main`. A payload requires `purse` (integer 0–1,000,000), `owned`
 (up to 64 unique ids matching `^[a-z0-9][a-z0-9-]{0,39}$`), `equipped` (an owned id)
-and `israel` (boolean). It may also carry integer `wins` (0–100,000) and `nights` (unique
-integers 1–8). Old payloads without the optional fields still load. ETag-checked writes
-merge purse and wins by maximum, union owned skins and nights, and use the incoming equipment
-and region. Collection writes are independent of rankings.
+and `israel` (boolean). Optional fields are integer `wins` (0–100,000), integer
+`rankedGelt` (0–1,000,000) and `nights` (unique integers 1–8). Old payloads without these
+fields still load. ETag-checked writes merge purse, ranked gelt and wins by maximum, union
+owned skins and nights, and use the incoming equipment and region. Collection writes
+are independent of rankings.
 
 | Data | Path |
 | --- | --- |
@@ -116,19 +117,34 @@ and region. Collection writes are independent of rankings.
 | Display name | `display_name` on `id/user-apps/{uid}/dreidel.json` |
 | Name update cooldown | `id/leaderboard-name-cooldown/{uid}.json` |
 
-Signed-in score POSTs carry the reported purse and win totals. The server credits only
-positive advances beyond the last reported high-water marks, capped at **80 gelt and one
-win per POST**. A table has at most eight seats, ten starting gelt per seat and one
-winner. A repeat or stale total earns zero. Existing lifetime rows keep their credited
-scores. Today's counters add the same capped advances on the server's calendar date
-in America/New_York. Older daily rows are retained, and account deletion removes the
-player's source rows and ranked copies. Candle progress uses ET dates December 4–11,
-2026, as a calendar-day simplification of sundown.
+Signed-in score POSTs carry total eligible gelt and lifetime wins. Dreidel adds gelt to
+`rankedGelt` on solo and online wins and saves finishing awards from all modes in `purse`.
+An older collection without `rankedGelt` starts its eligible gelt at zero because the
+older purse mixes modes. Existing ranked rows keep their known bests.
+
+All-time rankings keep the full validated gelt and win high-water marks. A POST may include
+`baseline: { gelt, wins }` with the player's eligible totals before the game. Both baseline
+integers must be between zero and the corresponding posted totals. On the first POST the
+baseline separates earlier device or cloud progress from the gain for today. Older clients
+can omit it and use zero for a first POST. Once a row exists, the server uses its stored
+high-water marks. Reposting last round's totals can restore an undercounted lifetime row
+from its reported marks without re-awarding points today.
+
+Today's gains are the positive advances over those baselines on the server's calendar date
+in America/New_York, capped at **80 gelt and one win per POST**. A table has at most eight
+seats, ten starting gelt per seat and one winner. A repeat or stale total earns zero.
+Older daily rows are retained, and account deletion removes the player's source rows and
+ranked copies. Candle progress uses ET dates December 4–11, 2026, as a calendar-day
+simplification of sundown.
 
 Rankings sort by the selected score, then the other score, then earliest improvement.
 Each steady-state GET reads only snapshot metadata and its body. A missing snapshot
-initializes automatically in pages of up to 24 scores per attempt. Once the cursor is
-exhausted, the exact top 50 is served with a short cache. Writes use ETag checks and
+initializes automatically with a page of up to 50 scores per attempt. Boards of up to
+50 rows finish on their first healthy request. Larger cold boards return provisional
+entries with `Cache-Control: no-store` while successive reads advance the cursor. Extended
+responses include `pending: true` during that scan. Legacy responses always carry
+`{ entries }` on success. Once the cursor is exhausted, the exact top 50 is served
+with a short cache. Writes use ETag checks and
 contention retries from F1/F2. Public entries carry the name, gelt and wins. Absent
 a claimed name, the display uses `Spinner XXXX`. A claimed name must already be in
 Unicode NFKC form and consist of 3–16 letters, digits, spaces, underscores or hyphens.

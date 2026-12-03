@@ -109,12 +109,16 @@ const SKIN_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const isSkinId = (value) => typeof value === 'string' && SKIN_ID_RE.test(value);
 
 function validateCollection(payload) {
-  if (!isRecord(payload) || !hasOnlyKeys(payload, ['purse', 'equipped', 'owned', 'israel', 'wins', 'nights'])) {
+  if (!isRecord(payload) || !hasOnlyKeys(payload, ['purse', 'equipped', 'owned', 'israel', 'wins', 'nights', 'rankedGelt'])) {
     return 'Collection contains an unsupported field.';
   }
   const { purse, equipped, owned, israel } = payload;
   if (!Number.isInteger(purse) || purse < 0 || purse > MAX_GELT) {
     return `purse must be an integer from 0 to ${MAX_GELT}.`;
+  }
+  if (Object.hasOwn(payload, 'rankedGelt')
+      && (!Number.isInteger(payload.rankedGelt) || payload.rankedGelt < 0 || payload.rankedGelt > MAX_GELT)) {
+    return `rankedGelt must be an integer from 0 to ${MAX_GELT}.`;
   }
   if (!Array.isArray(owned) || owned.length > 64 || !Array.from(owned).every(isSkinId)
       || new Set(owned).size !== owned.length) {

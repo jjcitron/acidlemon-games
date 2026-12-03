@@ -380,14 +380,14 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
       assert.equal(result.res.statusCode, 400);
     }
     const post = await call(leaderboard, { method: 'POST', url: '/api/leaderboard', cookie: COOKIE, body });
-    assert.deepEqual(post.data.entry, { name: `Spinner ${UID.slice(0, 4).toUpperCase()}`, gelt: 80, wins: 1 });
+    assert.deepEqual(post.data.entry, { name: `Spinner ${UID.slice(0, 4).toUpperCase()}`, gelt: 800, wins: 9 });
     state.failLeaderboardWrites = true;
     const payload = { ...collection(800), wins: 9, nights: [2, 6] };
     const save = await call(saves, { method: 'PUT', url: '/api/saves', cookie: COOKIE,
       body: { app: 'dreidel', kind: 'collection', id: 'main', payload } });
     assert.equal(save.res.statusCode, 200);
     assert.deepEqual(save.data.save.payload, payload);
-    assert.equal(state.blobs.get(scorePath).gelt, 80);
+    assert.equal(state.blobs.get(scorePath).gelt, 800);
   });
 
   test('collection retries and overlapping devices keep progress while older payloads still load', async () => {
@@ -404,6 +404,87 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     const payload = (await call(saves, { url, cookie: COOKIE })).data.saves[0].payload;
     assert.deepEqual(payload, { ...collection(60), wins: 4, nights: [1, 2, 8], owned: ['walnut', 'olive', 'glass'] });
     assert.deepEqual((await writeSave(payload)).data.save, (await writeSave(payload)).data.save);
+  });
+
+  test('returning players rank with their full lifetime progress and only new progress today', async () => {
+    const now = new Date();
+    const post = (gelt, wins, baseline) => call(leaderboard, {
+      method: 'POST', cookie: COOKIE, body: { app: 'dreidel', gelt, wins, baseline },
+    });
+    await post(120, 6, { gelt: 100, wins: 5 });
+    const todayPath = paths.leaderboardDay('dreidel', easternDate(now), UID);
+    const scores = ({ gelt, wins }) => [gelt, wins];
+    assert.deepEqual(scores(state.blobs.get(todayPath)), [20, 1]);
+    await post(140, 7, { gelt: 120, wins: 6 });
+    assert.deepEqual(scores(state.blobs.get(todayPath)), [40, 2]);
+    const { data } = await call(leaderboard, { url: '/api/leaderboard?app=dreidel' });
+    assert.deepEqual(data.entries.map(scores), [[140, 7]]);
+  });
+
+  test('a first legacy post with large totals keeps the lifetime best and caps today', async () => {
+    const { data } = await call(leaderboard, {
+      method: 'POST', cookie: COOKIE, body: { app: 'dreidel', gelt: 150_000, wins: 1_500 },
+    });
+    assert.deepEqual([data.entry.gelt, data.entry.wins], [150_000, 1_500]);
+    const day = state.blobs.get(paths.leaderboardDay('dreidel', easternDate(), UID));
+    assert.deepEqual([day.gelt, day.wins], [80, 1]);
+  });
+
+  test('upgrades an undercounted lifetime row on replay without re-awarding its daily score', async () => {
+    const now = new Date();
+    const prior = {
+      user_id: UID, app: 'dreidel', gelt: 100, wins: 2, reported_gelt: 140, reported_wins: 7,
+      updated_at: now.toISOString(), day: { date: easternDate(now), gelt: 20, wins: 1, updated_at: now.toISOString() },
+    };
+    write(paths.leaderboardEntry('dreidel', UID), prior);
+    const score = await recordScore(store, 'dreidel', UID, { gelt: 140, wins: 7 }, now);
+    assert.deepEqual([score.gelt, score.wins], [140, 7]);
+    const today = state.blobs.get(paths.leaderboardDay('dreidel', prior.day.date, UID));
+    assert.deepEqual([today.gelt, today.wins], [20, 1]);
+  });
+
+  test('the ranked-gelt checkpoint saves separately and the browser solo/pass/solo totals only award 40 today', async () => {
+    const save = (payload) => call(saves, {
+      method: 'PUT', cookie: COOKIE, body: { app: 'dreidel', kind: 'collection', id: 'main', payload },
+    });
+    const post = (gelt, wins, baseline) => call(leaderboard, {
+      method: 'POST', cookie: COOKIE, body: { app: 'dreidel', gelt, wins, baseline },
+    });
+    assert.equal((await save({ ...collection(85), rankedGelt: -1 })).res.statusCode, 400);
+    await save({ ...collection(85), wins: 3 });
+    assert.equal((await post(20, 4, { gelt: 21, wins: 3 })).res.statusCode, 400);
+    assert.equal((await post(20, 4, { gelt: 0, wins: 3 })).res.statusCode, 200);
+    await save({ ...collection(105), rankedGelt: 20, wins: 4 });
+    await save({ ...collection(125), rankedGelt: 20, wins: 4 });
+    const url = '/api/leaderboard?app=dreidel&board=gelt&period=today';
+    assert.equal((await call(leaderboard, { url })).data.entries[0].gelt, 20);
+    assert.equal((await post(40, 5, { gelt: 20, wins: 4 })).res.statusCode, 200);
+    await save({ ...collection(145), rankedGelt: 40, wins: 5 });
+    // A later write from an old client still retains the synced eligible checkpoint.
+    const { data } = await save({ ...collection(130), wins: 4 });
+    assert.deepEqual(data.save.payload, { ...collection(145), rankedGelt: 40, wins: 5 });
+    const today = (await call(leaderboard, { url })).data.entries[0];
+    const all = (await call(leaderboard, { url: '/api/leaderboard?app=dreidel' })).data.entries[0];
+    assert.deepEqual([today.gelt, today.wins, all.gelt, all.wins], [40, 2, 40, 5]);
+  });
+
+  test('legacy and extended public requests build cold boards with 25 ranked players on the first request', async () => {
+    for (let index = 0; index < 25; index++) {
+      const uid = index.toString(16).padStart(32, '0');
+      write(paths.leaderboardEntry('dreidel', uid), {
+        user_id: uid, app: 'dreidel', gelt: index, wins: index, updated_at: new Date().toISOString(),
+      });
+    }
+    const url = '/api/leaderboard?app=dreidel';
+    const legacy = await call(leaderboard, { url });
+    assert.equal(legacy.res.statusCode, 200);
+    assert.deepEqual(Object.keys(legacy.data), ['entries']);
+    assert.deepEqual(legacy.data.entries.map(({ gelt }) => gelt), [24, 23, 22, 21, 20, 19, 18, 17, 16, 15]);
+    const extended = await call(leaderboard, { url: url + '&board=wins&period=all' });
+    assert.equal(extended.res.statusCode, 200);
+    assert.deepEqual(extended.data, { entries: legacy.data.entries, board: 'wins', period: 'all' });
+    assert.ok(state.listedReads <= 100);
+    assert.equal(state.listCalls, 2);
   });
 
   test('bounded cold reads build four boards, retain ranking semantics, and personalize by session only', async () => {
@@ -438,25 +519,31 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     }
     remove(paths.leaderboardSnapshot('dreidel', 'gelt'));
     const url = '/api/leaderboard?app=dreidel&limit=50';
-    let status;
-    for (let page = 0; page < 6; page++) {
+    for (let page = 0; page < 3; page++) {
       const previous = state.listedReads;
       const lists = state.listCalls;
       const result = await call(leaderboard, { url });
-      status = result.res.statusCode;
-      assert.ok(state.listedReads - previous <= 24);
+      assert.equal(result.res.statusCode, 200);
+      assert.ok(state.listedReads - previous <= 50);
       assert.equal(state.listCalls - lists, 1);
-      if (status === 200) {
+      assert.deepEqual(Object.keys(result.data), ['entries']);
+      if (page === 2) {
         assert.equal(result.data.entries[0].gelt, 119);
         assert.equal(result.data.entries.length, 50);
-      } else assert.equal(status, 503);
+      } else assert.equal(result.res.headers['cache-control'], 'no-store');
     }
-    assert.equal(status, 200);
     const lists = state.listCalls;
     const fetches = state.snapshotFetches;
     await call(leaderboard, { url });
     assert.equal(state.listCalls, lists);
     assert.equal(state.snapshotFetches - fetches, 2);
+
+    remove(paths.leaderboardSnapshot('dreidel', 'wins'));
+    const extended = await call(leaderboard, { url: url + '&board=wins&period=all' });
+    assert.equal(extended.res.statusCode, 200);
+    assert.equal(extended.data.pending, true);
+    assert.equal(extended.res.headers['cache-control'], 'no-store');
+    assert.equal(state.listCalls - lists, 1);
   });
 
   test('ET midnight resets today and replayed or smaller totals do not earn points', async () => {
@@ -474,7 +561,7 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     const lifetime = state.blobs.get(paths.leaderboardEntry('dreidel', UID));
     assert.deepEqual([old.gelt, old.wins], [80, 1]);
     assert.deepEqual([today.gelt, today.wins], [19, 1]);
-    assert.deepEqual([lifetime.gelt, lifetime.wins], [99, 2]);
+    assert.deepEqual([lifetime.gelt, lifetime.wins], [719, 40]);
   });
 
   test('validates names, stores them only on Dreidel membership, and rate limits updates', async () => {
@@ -515,7 +602,7 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     state.conflictNextLeaderboardPut = true;
     await recordScore(store, 'dreidel', UID, { gelt: 175, wins: 3 });
     row = state.blobs.get(paths.leaderboardEntry('dreidel', UID));
-    assert.deepEqual([row.gelt, row.wins], [250, 2]);
+    assert.deepEqual([row.gelt, row.wins], [250, 3]);
     assert.equal(row.name, `Spinner ${UID.slice(0, 4).toUpperCase()}`);
   });
 
@@ -544,13 +631,13 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     const { res } = await call(leaderboard, request);
     assert.equal(res.statusCode, 409);
     assert.equal(res.headers['retry-after'], '1');
-    assert.equal(state.blobs.get(paths.leaderboardEntry('dreidel', UID)).gelt, 80);
+    assert.equal(state.blobs.get(paths.leaderboardEntry('dreidel', UID)).gelt, 500);
 
     state.snapshotConflicts = 0;
     const retry = await call(leaderboard, request);
     assert.equal(retry.res.statusCode, 200);
     const { data } = await call(leaderboard, { url: '/api/leaderboard?app=dreidel' });
-    assert.equal(data.entries[0].gelt, 80);
+    assert.equal(data.entries[0].gelt, 500);
   });
 
   test('rate-limits GET and POST separately per IP and marks 429 responses as no-store', async (t) => {

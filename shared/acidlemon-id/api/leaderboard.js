@@ -46,12 +46,8 @@ export default async function handler(req, res) {
       const { entries, ownRank, pending } = await listEntries(store, app, input.limit, {
         board, date, uid: personal ? readSession(req)?.uid : undefined,
       });
-      if (pending) {
-        res.setHeader('Retry-After', '1');
-        return send(res, 503, { error: 'Leaderboard is loading. Please retry.' });
-      }
       // The shared cache must expire even its stale window before the ET date rolls.
-      if (!personal && (!date || easternTime.format(now) < '23:59:44')) {
+      if (!pending && !personal && (!date || easternTime.format(now) < '23:59:44')) {
         res.setHeader('Cache-Control', cachePolicy);
         res.setHeader('CDN-Cache-Control', cachePolicy);
       }
@@ -59,6 +55,7 @@ export default async function handler(req, res) {
       return send(res, 200, {
         entries,
         ...(extended ? { board, period } : {}),
+        ...(extended && pending ? { pending: true } : {}),
         ...(date ? { date } : {}),
         ...(personal ? { ownRank: ownRank || null } : {}),
       });

@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { MAX_GELT, MAX_WINS, paths } from './schema.js';
 
 const TOP_SIZE = 50;
-const SEED_PAGE = 24;
+const READ_BATCH = 24;
 const FAST_ATTEMPTS = 4;
 const MAX_ATTEMPTS = 24;
 const inRange = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
@@ -23,9 +23,12 @@ export class LeaderboardConflict extends Error {
   }
 }
 
-export function validateScore({ gelt, wins }) {
+export function validateScore({ gelt, wins, baseline }) {
   if (!inRange(gelt, MAX_GELT)) return `gelt must be an integer from 0 to ${MAX_GELT}.`;
   if (!inRange(wins, MAX_WINS)) return `wins must be an integer from 0 to ${MAX_WINS}.`;
+  if (baseline !== undefined && (!baseline || !inRange(baseline.gelt, gelt) || !inRange(baseline.wins, wins))) {
+    return 'baseline must contain integer gelt and wins between zero and the submitted totals.';
+  }
   return null;
 }
 
@@ -89,7 +92,7 @@ export async function listEntries(store, app, limit, { board = 'gelt', date, uid
     // on the exact top 50 without making any single public request scan all players.
     snapshot = await updateVersioned(store, target.snapshot, async (current) => {
       if (current?.cursor === null) return current;
-      const page = await store.listPage(target.prefix, SEED_PAGE, current?.cursor);
+      const page = await store.listPage(target.prefix, TOP_SIZE, current?.cursor);
       const rows = await readRows(store, page.blobs, target.prefix);
       if (!rows) return undefined;
       return { rows: combineRows(current?.rows, rows, target.board), cursor: page.cursor };
@@ -122,8 +125,8 @@ export async function updateVersioned(store, pathname, merge, attempts = MAX_ATT
 async function readRows(store, blobs, prefix) {
   const exact = blobs.filter(({ pathname }) => /^[a-f0-9]{32}\.json$/.test(pathname.slice(prefix.length)));
   const rows = [];
-  for (let start = 0; start < exact.length; start += SEED_PAGE) {
-    const batch = await Promise.all(exact.slice(start, start + SEED_PAGE).map(store.readListedJson));
+  for (let start = 0; start < exact.length; start += READ_BATCH) {
+    const batch = await Promise.all(exact.slice(start, start + READ_BATCH).map(store.readListedJson));
     if (batch.includes(undefined)) return undefined;
     rows.push(...batch.filter(isRankedRow));
   }
@@ -190,24 +193,27 @@ async function projectScore(store, app, pathname, date) {
   }));
 }
 
-function updateTotals(prior, { gelt, wins }, { date, now, uid, app }) {
-  const oldGelt = prior?.reported_gelt ?? prior?.gelt ?? 0;
-  const oldWins = prior?.reported_wins ?? prior?.wins ?? 0;
-  const geltDelta = Math.min(MAX_GELT_PER_WIN, Math.max(0, gelt - oldGelt));
-  const winsDelta = Math.min(MAX_WINS_PER_POST, Math.max(0, wins - oldWins));
-  if (prior && !geltDelta && !winsDelta) return prior;
+function updateTotals(prior, { gelt, wins, baseline }, { date, now, uid, app }) {
+  const oldGelt = prior?.reported_gelt ?? prior?.gelt ?? baseline?.gelt ?? 0;
+  const oldWins = prior?.reported_wins ?? prior?.wins ?? baseline?.wins ?? 0;
+  // On a first post, the baseline separates synced progress from the latest game.
+  // The reported marks also recover totals from rows written with the earlier lifetime caps.
+  const lifetimeGelt = Math.max(prior?.gelt ?? 0, oldGelt, gelt);
+  const lifetimeWins = Math.max(prior?.wins ?? 0, oldWins, wins);
+  const geltDelta = Math.min(MAX_GELT_PER_WIN, lifetimeGelt - oldGelt);
+  const winsDelta = Math.min(MAX_WINS_PER_POST, lifetimeWins - oldWins);
+  if (prior && lifetimeGelt === prior.gelt && lifetimeWins === prior.wins) return prior;
   const day = prior?.day?.date === date ? prior.day : null;
   return {
     user_id: uid, app, display_name: prior?.display_name ?? null,
     name: displayName(prior?.display_name, uid),
-    gelt: Math.min(MAX_GELT, (prior?.gelt ?? 0) + geltDelta),
-    wins: Math.min(MAX_WINS, (prior?.wins ?? 0) + winsDelta),
-    reported_gelt: Math.max(oldGelt, gelt), reported_wins: Math.max(oldWins, wins),
+    gelt: lifetimeGelt, wins: lifetimeWins,
+    reported_gelt: lifetimeGelt, reported_wins: lifetimeWins,
     updated_at: now,
     day: geltDelta || winsDelta ? {
       date, gelt: Math.min(MAX_GELT, (day?.gelt ?? 0) + geltDelta),
       wins: Math.min(MAX_WINS, (day?.wins ?? 0) + winsDelta), updated_at: now,
-    } : null,
+    } : prior?.day ?? null,
   };
 }
 
@@ -230,14 +236,14 @@ async function projectDay(store, app, uid, row) {
   await projectScore(store, app, pathname, date);
 }
 
-export async function recordScore(store, app, uid, { gelt, wins = 0 }, now = new Date()) {
+export async function recordScore(store, app, uid, { gelt, wins = 0, baseline }, now = new Date()) {
   const date = easternDate(now);
   const pathname = paths.leaderboardEntry(app, uid);
   const row = await updateVersioned(store, pathname, async (prior, attempt) => {
     if (prior && !isRankedRow(prior)) throw new Error('Could not read leaderboard score.');
     // A slower request from before midnight must not replace a newer date.
     const scoringDate = prior?.day?.date > date ? prior.day.date : date;
-    const next = updateTotals(prior, { gelt, wins }, { date: scoringDate, now: now.toISOString(), uid, app });
+    const next = updateTotals(prior, { gelt, wins, baseline }, { date: scoringDate, now: now.toISOString(), uid, app });
     const membership = await store.getJsonVersioned(paths.userApp(uid, app), attempt >= FAST_ATTEMPTS);
     if (membership === undefined) return undefined;
     const name = membership?.value.display_name ?? null;

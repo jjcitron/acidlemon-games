@@ -41,12 +41,15 @@ api/saves/index.js    GET ?app=&kind= | PUT       -> list / upsert  (401 = sign 
 api/saves/attach.js   POST { app, items[] }       -> fold guest work into the account
 api/prefs.js          GET | PUT                    -> read / validate and store account preferences
 api/leaderboard.js    GET ?app=&limit=              -> public { entries: [{ name, gelt, wins }] }
-                      POST { app, gelt, wins }     -> signed-in scores as { entry }
+                      POST { app, gelt, wins, baseline? } -> signed-in scores as { entry }
 api/leaderboard-name.js   GET | PUT ?app=dreidel  -> read / set a leaderboard name
 
 client/acidlemon-id.js   browser client the titles import
 scripts/selftest.mjs     offline checks (no network, no deps)
 ```
+
+From `shared/acidlemon-id`, run `npm ci`, `npm test`, and `npm run check` for a clean offline
+test run after dependencies are installed. The leaderboard tests use mocked storage, sessions and mail.
 
 ## Consuming it from a title
 

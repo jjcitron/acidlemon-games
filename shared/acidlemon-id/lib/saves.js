@@ -55,6 +55,9 @@ function mergeCollection(previous, next) {
   if (Object.hasOwn(previous, 'wins') || Object.hasOwn(next, 'wins')) {
     merged.wins = Math.max(previous.wins ?? 0, next.wins ?? 0);
   }
+  if (Object.hasOwn(previous, 'rankedGelt') || Object.hasOwn(next, 'rankedGelt')) {
+    merged.rankedGelt = Math.max(previous.rankedGelt ?? 0, next.rankedGelt ?? 0);
+  }
   if (previous.nights || next.nights) merged.nights = [...new Set([...previous.nights ?? [], ...next.nights ?? []])].sort((a, b) => a - b);
   return merged;
 }
