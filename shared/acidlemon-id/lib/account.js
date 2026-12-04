@@ -2,7 +2,7 @@
 //
 // Policy: hard-delete private saves and public leaderboard entries that belong to this user.
 import { APPS, APP_IDS } from './apps.js';
-import { rebuildLeaderboard } from './leaderboard.js';
+import { ensureDailyLeaderboardSnapshot, rebuildLeaderboard } from './leaderboard.js';
 import { paths } from './schema.js';
 
 const UID_RE = /^[a-f0-9]{32}$/;
@@ -43,7 +43,12 @@ export async function deleteAccountData(uid, store, leaderboardStore) {
       // Snapshot dates also cover a retry after the raw daily row was already removed.
       const dates = new Set(ranked.map(({ pathname }) => pathname.slice(snapshots.length).split('/')[0]));
       for (const { pathname } of mine) {
-        dates.add(pathname.slice(prefix.length).split('/')[0]);
+        const date = pathname.slice(prefix.length).split('/')[0];
+        // Keep the date discoverable if deletion stops between removing the row and fencing its boards.
+        if (!dates.has(date) && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          await ensureDailyLeaderboardSnapshot(boards, app, date);
+        }
+        dates.add(date);
         removed += await store.removeExact(pathname);
       }
       for (const date of dates) {

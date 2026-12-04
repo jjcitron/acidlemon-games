@@ -1,5 +1,9 @@
 # Agent status
 
+## 2026-12-04 · Dreidel job 18, Ship A round 4
+
+Account deletion advances the version of cold and warm leaderboard snapshots. A cold request that read a deleted score retries from the current snapshot, and interrupted daily cleanup can find the affected dates again. Public responses use the stored snapshot and carry `Cache-Control: no-store`.
+
 ## 2026-12-03 · Dreidel job 18, Ship A round 3
 
 The eligible score checkpoint lets older accounts earn Today gelt from their first ranked win and preserves lifetime bests. Cold boards seed two pages per attempt and only return entries once the scan is complete.

@@ -40,7 +40,9 @@ mock.module('../lib/store.js', {
       return state.blobs.has(path) ? { value: clone(state.blobs.get(path)), etag: state.versions.get(path) } : null;
     },
     async putJsonIfCurrent(path, value, etag) {
-      if (state.failLeaderboardWrites && path.startsWith('id/leaderboard')) throw new Error('store down');
+      if (path === state.failSnapshotWriteFor || state.failLeaderboardWrites && path.startsWith('id/leaderboard')) {
+        throw new Error('store down');
+      }
       const current = state.versions.get(path) ?? null;
       if (current !== etag) return false;
       if (path.startsWith('id/leaderboard-boards/') && state.snapshotConflicts > 0) {
@@ -73,7 +75,12 @@ mock.module('../lib/store.js', {
     },
     async removeByPath(path) { remove(path); },
     async fetchJson(url) { return clone(state.blobs.get(url)); },
-    async readListedJson(blob) { state.listedReads += 1; return clone(state.blobs.get(blob.url)); },
+    async readListedJson(blob) {
+      state.listedReads += 1;
+      const row = clone(state.blobs.get(blob.url));
+      await state.afterListedRead?.(blob.pathname, row);
+      return row;
+    },
     async removePrefix(prefix) {
       let count = 0;
       for (const path of state.blobs.keys()) {
@@ -164,6 +171,8 @@ beforeEach(() => {
   state.snapshotConflicts = 0;
   state.failLeaderboardWrites = false;
   state.conflictNextLeaderboardPut = false;
+  state.afterListedRead = null;
+  state.failSnapshotWriteFor = null;
 });
 
 describe('Dreidel identity contracts', { concurrency: false }, () => {
@@ -330,8 +339,8 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     assert.equal(result.res.statusCode, 200);
     assert.equal(state.snapshotFetches, 2);
     assert.equal(state.listCalls, listsBeforeGet);
-    assert.match(result.res.headers['cache-control'], /s-maxage=5, stale-while-revalidate=10/);
-    assert.equal(result.res.headers['cdn-cache-control'], result.res.headers['cache-control']);
+    assert.equal(result.res.headers['cache-control'], 'no-store');
+    assert.equal(result.res.headers['cdn-cache-control'], undefined);
     assert.equal(result.res.headers['access-control-allow-origin'], ORIGIN);
     assert.equal(result.res.headers['access-control-allow-credentials'], 'true');
     assert.equal(result.data.entries.length, 10);
@@ -741,6 +750,107 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     assert.equal(state.blobs.has(otherSave), true);
     const { data } = await call(leaderboard, { url: '/api/leaderboard?app=dreidel' });
     assert.deepEqual(data.entries.map(({ gelt }) => gelt), [10]);
+  });
+
+  test('deletion fences four cold GETs that have already read the deleted scores', { timeout: 10000 }, async () => {
+    const date = easternDate();
+    const sources = [
+      (uid) => paths.leaderboardEntry('dreidel', uid),
+      (uid) => paths.leaderboardDay('dreidel', date, uid),
+    ];
+    const targetRows = new Set(sources.map((source) => source(UID)));
+    const updated_at = new Date().toISOString();
+    for (const source of sources) {
+      write(source(UID), { user_id: UID, display_name: 'Fixture Player', gelt: 140, wins: 6, updated_at });
+      write(source(OTHER_UID), { user_id: OTHER_UID, display_name: 'Control Player', gelt: 12, wins: 1, updated_at });
+    }
+    const boards = [
+      ['/api/leaderboard?app=dreidel', 'gelt'],
+      ['/api/leaderboard?app=dreidel&board=wins&period=all', 'wins'],
+      ['/api/leaderboard?app=dreidel&board=gelt&period=today', 'gelt', date],
+      ['/api/leaderboard?app=dreidel&board=wins&period=today', 'wins', date],
+    ];
+    const held = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    let paused = 0;
+    state.afterListedRead = async (pathname, row) => {
+      if (targetRows.has(pathname) && row) {
+        paused += 1;
+        if (paused === boards.length) held.resolve();
+        await release.promise;
+      }
+    };
+    const outstanding = boards.map(([url]) => call(leaderboard, { url }));
+    let readsAfterDeletion;
+    let readsBeforeDeletion;
+    try {
+      await held.promise;
+      for (const [, board, day] of boards) {
+        assert.equal(state.blobs.has(paths.leaderboardSnapshot('dreidel', board, day)), false);
+      }
+      readsBeforeDeletion = state.listedReads;
+      const deleted = await call(deleteAccount, {
+        method: 'POST', url: '/api/auth/delete-account', cookie: COOKIE,
+        body: { confirm: true, app: 'dreidel' },
+      });
+      assert.equal(deleted.res.statusCode, 200);
+      assert.deepEqual(deleted.data, { ok: true, receipt: true });
+      assert.ok([...targetRows].every((pathname) => !state.blobs.has(pathname)));
+      readsAfterDeletion = state.listedReads;
+    } finally {
+      state.afterListedRead = null;
+      release.resolve();
+    }
+    const resumed = await Promise.all(outstanding);
+
+    const fresh = await Promise.all(boards.map(([url]) => call(leaderboard, { url })));
+    for (const responses of [fresh, resumed]) {
+      assert.deepEqual(responses.map(({ data }) => data.entries),
+        boards.map(() => [{ name: 'Control Player', gelt: 12, wins: 1 }]));
+      assert.ok(responses.every(({ res }) => res.statusCode === 200));
+    }
+    assert.equal(readsAfterDeletion, readsBeforeDeletion, 'deletion does not scan rows to fence a missing snapshot');
+  });
+
+  test('a failed daily fence can be retried after its cold source row is removed', async () => {
+    const date = easternDate();
+    const source = paths.leaderboardDay('dreidel', date, UID);
+    const snapshot = paths.leaderboardSnapshot('dreidel', 'wins', date);
+    const request = {
+      method: 'POST', url: '/api/auth/delete-account', cookie: COOKIE,
+      body: { confirm: true, app: 'dreidel' },
+    };
+    write(source, { user_id: UID, gelt: 40, wins: 2, updated_at: new Date().toISOString() });
+    state.failSnapshotWriteFor = snapshot;
+    assert.equal((await call(deleteAccount, request)).res.statusCode, 500);
+    assert.equal(state.blobs.has(source), false);
+    assert.equal(state.blobs.has(snapshot), false);
+    state.failSnapshotWriteFor = null;
+    assert.equal((await call(deleteAccount, request)).res.statusCode, 200);
+    assert.deepEqual(state.blobs.get(snapshot)?.rows, []);
+    assert.equal(state.blobs.get(snapshot)?.cursor, undefined);
+  });
+
+  test('deletion preserves the cursor of a partial scan when the player is outside its candidates', async () => {
+    const date = easternDate();
+    const snapshot = paths.leaderboardSnapshot('dreidel', 'gelt', date);
+    const survivor = { user_id: OTHER_UID, display_name: 'Control Player', gelt: 12, wins: 1, updated_at: new Date().toISOString() };
+    const cursor = paths.leaderboardDay('dreidel', date, OTHER_UID);
+    write(cursor, survivor);
+    write(paths.leaderboardDay('dreidel', date, UID), { ...survivor, user_id: UID, gelt: 0 });
+    write(snapshot, { cursor, rows: [survivor] });
+    const etag = state.versions.get(snapshot);
+    const deleted = await call(deleteAccount, {
+      method: 'POST', url: '/api/auth/delete-account', cookie: COOKIE,
+      body: { confirm: true, app: 'dreidel' },
+    });
+    assert.equal(deleted.res.statusCode, 200);
+    assert.notEqual(state.versions.get(snapshot), etag);
+    assert.equal(state.blobs.get(snapshot)?.cursor, cursor);
+    const { res, data } = await call(leaderboard, { url: '/api/leaderboard?app=dreidel&board=gelt&period=today' });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(data.entries, [{ name: 'Control Player', gelt: 12, wins: 1 }]);
+    assert.equal(state.listedReads, 0);
   });
 });
 

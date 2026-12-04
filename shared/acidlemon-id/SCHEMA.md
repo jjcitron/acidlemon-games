@@ -148,8 +148,13 @@ Each steady-state GET reads only snapshot metadata and its body. A cold GET seed
 at most two 50-row pages per attempt and retries an ETag conflict once. Boards of up
 to 100 rows finish on their first healthy request. Larger cold boards save their
 cursor and return a non-cacheable 503 with `Retry-After: 1` and no entries while the
-scan is unfinished. The next GET resumes the scan. Once complete, the exact top 50
-uses a short cache. Successful legacy responses contain only `{ entries }`.
+scan is unfinished. The next GET resumes the scan. During account deletion, each affected
+snapshot gets a new revision. A missing snapshot starts with empty candidates and an unset
+cursor so the next GET scans the surviving source rows. Existing scan progress is preserved
+unless a deleted candidate requires a rebuild to refill the ranking. A daily snapshot key
+keeps its date discoverable if deletion is interrupted after removing a source row.
+Ranking responses use `Cache-Control: no-store` so each GET checks the current snapshot.
+Successful legacy responses contain only `{ entries }`.
 Writes use ETag checks and contention retries from F1/F2. Public entries carry
 the name, gelt and wins. Absent
 a claimed name, the display uses `Spinner XXXX`. A claimed name must already be in

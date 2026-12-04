@@ -38,7 +38,7 @@ Requests from the production game use `https://id.acidlemon.com` with `credentia
 | `GET /api/saves?app=dreidel&kind=collection` | `{ saves }`. A guest receives 401. |
 | `GET /api/leaderboard?app=dreidel` | Public `{ entries: [{ name, gelt, wins }] }` with an optional limit (default 10, maximum 50). |
 | `GET /api/leaderboard?app=dreidel&board=wins&period=today` | Adds `board`, `period` and today's Eastern date. Valid values are `gelt\|wins` and `today\|all`. |
-| Same board GET with `mine=1` | Adds the session player's one-based `ownRank` or `null` for the returned rows. It bypasses the shared cache. |
+| Same board GET with `mine=1` | Adds the session player's one-based `ownRank` or `null` for the returned rows. |
 | `POST /api/leaderboard` with `{ app: 'dreidel', gelt, wins, baseline? }` | `{ entry }` after recording a signed-in solo or online win. Supply the pre-win eligible `{ gelt, wins }` in `baseline` to credit the award against the separate Today checkpoint. A 409 is retryable with the same totals. |
 | `GET /api/leaderboard-name?app=dreidel` | Signed-in player gets `{ name }`, with `null` for an unset name. |
 | `PUT /api/leaderboard-name?app=dreidel` with `{ name }` | Saves a per-app name and returns `{ name }`. Malformed names get 400 and updates within one minute get 429. |
@@ -54,8 +54,9 @@ Cold GETs seed up to 100 rows per attempt. A successful GET always returns a com
 ranking, with only `{ entries }` for requests with `app` and optional `limit`. If a
 larger cold board needs additional requests to seed, GET returns 503 with
 `Retry-After: 1` and no entries. Retry the same request to advance the saved cursor.
-Warm reads use one stored top-50 snapshot. The F1/F2 per-IP throttle remains 60 board
-GETs and 30 POSTs per minute per instance.
+Warm reads use one stored top-50 snapshot. Every response carries `Cache-Control: no-store`
+so an HTTP cache cannot serve a score removed by account deletion. The F1/F2 per-IP
+throttle remains 60 board GETs and 30 POSTs per minute per instance.
 
 CORS still allows both `https://spin.acidlemon.com` and `https://dreidel.acidlemon.com`. Dreidel
 uses `Chanukah Spin <dreidel@games.acidlemon.com>`. Frontlines adds a registry row for redirects

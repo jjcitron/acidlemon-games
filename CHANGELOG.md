@@ -1,5 +1,9 @@
 # Changelog
 
+## Acidlemon ID 0.2.3 · 2026-12-04
+
+- Fence Dreidel leaderboard snapshots during account deletion, including cold boards, and serve rankings without HTTP response caching so deleted scores disappear on subsequent reads.
+
 ## Acidlemon ID 0.2.2 · 2026-12-03
 
 - Credit migrated Dreidel players' Today gelt using a versioned eligible checkpoint. Build complete cold rankings across pages and return a retryable response when the scan needs more requests.

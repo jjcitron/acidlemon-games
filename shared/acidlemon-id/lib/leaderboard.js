@@ -159,17 +159,23 @@ async function reconcileRows(store, target, previous, removedUid, freshRow) {
   return combineRows(previous, rows, target.board, removedUid);
 }
 
+export async function ensureDailyLeaderboardSnapshot(store, app, date) {
+  const pathname = paths.leaderboardSnapshot(app, 'gelt', date);
+  await updateVersioned(store, pathname, (current) => current ?? { rows: [], revision: randomUUID() });
+}
+
 export async function rebuildLeaderboard(store, app, removedUid, date) {
   await Promise.all(['gelt', 'wins'].map((board) => {
     const target = boardPaths(app, board, date);
     return updateVersioned(store, target.snapshot, async (current) => {
-      if (removedUid && !current) return current;
       const wasRanked = current?.rows.some((row) => row.user_id === removedUid);
-      const rows = removedUid && !wasRanked ? current.rows
+      const keepProgress = removedUid && !wasRanked;
+      const rows = keepProgress ? current?.rows ?? []
         : await reconcileRows(store, target, current?.rows, removedUid);
       if (!rows) return undefined;
       // A revision fences a writer that read an entry before account deletion.
-      return { rows, cursor: removedUid && !wasRanked ? current.cursor : null, revision: randomUUID() };
+      // A missing snapshot starts with an unset cursor so the next GET seeds it.
+      return { rows, cursor: keepProgress ? current?.cursor : null, revision: randomUUID() };
     });
   }));
   // The old F1/F2 board key remains readable by the prior branch. Remove its copy on deletion too.

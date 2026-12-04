@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 
 const { ACIDLEMON_STAGING_URL, ACIDLEMON_STAGING_COOKIE, ACIDLEMON_STAGING_PLAYER,
   ACIDLEMON_STAGING_BYPASS } = process.env;
@@ -28,10 +27,8 @@ async function request(path, method = 'GET', payload) {
 }
 
 async function lookup() {
-  // Each query reaches the function so edge caching cannot mask a missed rapid write.
-  const result = await request(`/api/leaderboard?app=${app}&limit=50&smoke=${randomUUID()}`);
-  const policy = result.headers.get('cdn-cache-control') ?? result.headers.get('cache-control');
-  assert.match(policy ?? '', /s-maxage=.*stale-while-revalidate=/);
+  const result = await request(`/api/leaderboard?app=${app}&limit=50`);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
   return result.data.entries.find(({ name }) => name === ACIDLEMON_STAGING_PLAYER);
 }
 
