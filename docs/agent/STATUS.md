@@ -1,5 +1,9 @@
 # Agent status
 
+## 2026-12-04 · Dreidel shared ID
+
+The follow-up to job 20261126-1318 adds skin-only writes, exact Vercel project preview CORS, and 20/100 ranking limits when a board is named. Existing game progress fields and older board queries remain compatible. The integration guide covers lazy snapshot expansion and rollback.
+
 ## 2026-12-04 · Dreidel job 18, Ship A round 4
 
 Account deletion advances the version of cold and warm leaderboard snapshots. A cold request that read a deleted score retries from the current snapshot, and interrupted daily cleanup can find the affected dates again. Public responses use the stored snapshot and carry `Cache-Control: no-store`.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Acidlemon ID 0.2.4 · 2026-12-04
+
+- Chanukah Spin can sync validated skins on their own and request up to 100 results on each ranking board. ID also accepts matching Vercel project preview origins.
+
 ## Acidlemon ID 0.2.3 · 2026-12-04
 
 - Fence Dreidel leaderboard snapshots during account deletion, including cold boards, and serve rankings without HTTP response caching so deleted scores disappear on subsequent reads.

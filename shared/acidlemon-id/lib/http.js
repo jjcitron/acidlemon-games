@@ -4,6 +4,8 @@
 // reject alongside credentials).
 import { allowedOrigins } from './apps.js';
 
+const VERCEL_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9][a-z0-9-]{0,40}-joel-citrons-projects\.vercel\.app$/;
+
 export async function readJson(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string' && req.body) {
@@ -80,7 +82,8 @@ export function methodGuard(req, res, allowed) {
 // OPTIONS preflight and has already been answered — callers should return immediately.
 export function cors(req, res, methods) {
   const origin = req.headers?.origin;
-  if (origin && allowedOrigins().includes(origin)) {
+  if (typeof origin === 'string'
+      && (allowedOrigins().includes(origin) || (origin === origin.trim() && VERCEL_PREVIEW_ORIGIN.test(origin)))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');
