@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MAX_GELT, MAX_WINS, paths } from './schema.js';
 
-const TOP_SIZE = 50;
+const LEGACY_TOP_SIZE = 50;
+const TOP_SIZE = 100;
 const COLD_PAGES_PER_ATTEMPT = 2;
 const READ_BATCH = 24;
 const FAST_ATTEMPTS = 4;
@@ -49,11 +50,12 @@ function publicEntry(row) {
   return { name: displayName(row.display_name, row.user_id), gelt: row.gelt, wins: row.wins };
 }
 
-function limitFor(limit) {
+function limitFor(limit, explicitBoard) {
   const number = typeof limit === 'number' || (typeof limit === 'string' && limit.trim())
     ? Number(limit)
     : NaN;
-  return Number.isNaN(number) ? 10 : Math.min(TOP_SIZE, Math.max(1, Math.trunc(number)));
+  const max = explicitBoard ? TOP_SIZE : LEGACY_TOP_SIZE;
+  return Number.isNaN(number) ? (explicitBoard ? 20 : 10) : Math.min(max, Math.max(1, Math.trunc(number)));
 }
 
 const isRankedRow = (row) => row && !validateScore(row) && typeof row.user_id === 'string'
@@ -85,28 +87,34 @@ function boardPaths(app, board, date) {
   };
 }
 
-export async function listEntries(store, app, limit, { board = 'gelt', date, uid } = {}) {
+export async function listEntries(store, app, limit, { board = 'gelt', date, uid, explicitBoard = false } = {}) {
   const target = boardPaths(app, board, date);
+  const count = limitFor(limit, explicitBoard);
+  const ready = (snapshot) => snapshot?.cursor === null && (count <= LEGACY_TOP_SIZE || snapshot.capacity === TOP_SIZE);
   let snapshot = await store.getSnapshot(target.snapshot);
-  if (snapshot?.cursor !== null) {
+  if (!ready(snapshot)) {
     // Finish small migrations in one request. Persist a cursor for larger boards
     // so each retry advances the scan without treating partial results as a ranking.
     snapshot = await updateVersioned(store, target.snapshot, async (current) => {
-      let cursor = current?.cursor;
+      if (ready(current)) return current;
+      // Resume old scans for smaller reads. Larger reads restart because the old scan
+      // may already have discarded rows outside its top 50.
+      const capacity = current?.capacity ?? (current?.cursor === undefined ? TOP_SIZE : LEGACY_TOP_SIZE);
+      const expand = count > capacity;
+      let cursor = expand ? undefined : current?.cursor;
       let rows = current?.rows;
-      if (cursor === null) return current;
       for (let page = 0; page < COLD_PAGES_PER_ATTEMPT && cursor !== null; page++) {
-        const listed = await store.listPage(target.prefix, TOP_SIZE, cursor);
+        const listed = await store.listPage(target.prefix, LEGACY_TOP_SIZE, cursor);
         const fresh = await readRows(store, listed.blobs, target.prefix);
         if (!fresh) return undefined;
         rows = combineRows(rows, fresh, target.board);
         cursor = listed.cursor;
       }
-      return { rows, cursor };
+      return { ...current, rows, cursor, capacity: expand ? TOP_SIZE : capacity };
     }, 2);
   }
   if (snapshot.cursor !== null) throw new LeaderboardConflict();
-  const ranked = topRows(snapshot.rows, board).slice(0, limitFor(limit));
+  const ranked = topRows(snapshot.rows, board).slice(0, count);
   return { entries: ranked.map(publicEntry), ownRank: ranked.findIndex((row) => row.user_id === uid) + 1 };
 }
 
@@ -175,7 +183,8 @@ export async function rebuildLeaderboard(store, app, removedUid, date) {
       if (!rows) return undefined;
       // A revision fences a writer that read an entry before account deletion.
       // A missing snapshot starts with an unset cursor so the next GET seeds it.
-      return { rows, cursor: keepProgress ? current?.cursor : null, revision: randomUUID() };
+      return { ...current, rows, cursor: keepProgress ? current?.cursor : null, revision: randomUUID(),
+        ...(keepProgress ? {} : { capacity: TOP_SIZE }) };
     });
   }));
   // The old F1/F2 board key remains readable by the prior branch. Remove its copy on deletion too.
@@ -201,7 +210,7 @@ async function projectScore(store, app, pathname, date) {
       if (!rows) return undefined;
       if (current && !repair && JSON.stringify(rows) === JSON.stringify(current.rows)) return current;
       // Ordinary reads advance a cold cursor. A write-side conflict can reconcile in one pass.
-      return { ...current, rows, cursor: repair ? null : current?.cursor };
+      return { ...current, rows, ...(repair ? { cursor: null, capacity: TOP_SIZE } : { cursor: current?.cursor }) };
     });
   }));
 }

@@ -1,7 +1,7 @@
 // saves read/write/attach. A save always belongs to (user_id, app, kind) — guest work has no row
 // here at all; it sits in the browser until a magic link is clicked, then attach() folds it in.
 import * as store from './store.js';
-import { paths, validateSave, isSaveId } from './schema.js';
+import { collectionHasUnknownSkin, hasCollectionSkinFields, paths, validateSave, isSaveId } from './schema.js';
 import { randomId } from './ids.js';
 import { LeaderboardConflict, updateVersioned } from './leaderboard.js';
 
@@ -19,13 +19,16 @@ export async function putSave(uid, { app, kind, id, payload }) {
   const now = new Date().toISOString();
   if (kind === 'collection') {
     try {
+      let unknownSkin;
       const save = await updateVersioned(store, path, (prior) => {
+        unknownSkin = collectionHasUnknownSkin(payload, prior?.payload);
+        if (unknownSkin) return prior;
         const merged = mergeCollection(prior?.payload, payload);
         if (prior && JSON.stringify(prior.payload) === JSON.stringify(merged)) return prior;
         return { id: saveId, user_id: uid, app, kind, payload: merged,
           created_at: prior?.created_at || now, updated_at: now };
       });
-      return { save };
+      return unknownSkin ? { error: 'Unknown skin id.' } : { save };
     } catch (err) {
       if (err instanceof LeaderboardConflict) return { error: 'Collection changed during the update.', status: 409 };
       throw err;
@@ -47,8 +50,21 @@ export async function putSave(uid, { app, kind, id, payload }) {
   return { save: record };
 }
 
-function mergeCollection(previous, next) {
-  if (!previous) return next;
+function mergeCollection(previous, input) {
+  const { owned_skins, selected_skin, ...progress } = input;
+  const skinFields = hasCollectionSkinFields(input);
+  const next = skinFields && !Object.hasOwn(progress, 'purse')
+    ? { purse: previous?.purse ?? 0, israel: previous?.israel ?? false, owned: owned_skins, equipped: selected_skin }
+    : progress;
+  const merged = previous ? mergeCollectionProgress(previous, next) : next;
+  if (skinFields || hasCollectionSkinFields(previous)) {
+    merged.owned_skins = merged.owned;
+    merged.selected_skin = merged.equipped;
+  }
+  return merged;
+}
+
+function mergeCollectionProgress(previous, next) {
   const owned = [...new Set([...previous.owned, ...next.owned])].slice(0, 64);
   if (!owned.includes(next.equipped)) owned[owned.length - 1] = next.equipped;
   const merged = { ...next, purse: Math.max(previous.purse, next.purse), owned };

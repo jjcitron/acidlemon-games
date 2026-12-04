@@ -1,6 +1,7 @@
 // Record shapes and blob paths for the shared identity store. See SCHEMA.md for the canonical
 // logical schema (users / user_apps / saves) and how these paths map onto it.
 import { APPS, isApp } from './apps.js';
+import { isDreidelSkin } from './dreidel-skins.js';
 import { userId } from './ids.js';
 
 export const SAVE_KINDS = ['level', 'fighter', 'pack', 'collection'];
@@ -104,15 +105,39 @@ export function validateSave({ app, kind, payload }) {
   return null;
 }
 
-// A collection is a single closed record of skin ids and the player's current purse.
+// Skin-only writes use the public field names. The released game also syncs progress.
 const SKIN_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const isSkinId = (value) => typeof value === 'string' && SKIN_ID_RE.test(value);
 
+export function hasCollectionSkinFields(payload) {
+  return isRecord(payload) && (Object.hasOwn(payload, 'owned_skins') || Object.hasOwn(payload, 'selected_skin'));
+}
+
+export function collectionHasUnknownSkin(payload, previous) {
+  const owned = hasCollectionSkinFields(payload) ? payload.owned_skins : payload.owned;
+  // Retain IDs already stored under the old syntax-only validator for this player.
+  return owned.some((id) => !isDreidelSkin(id) && !previous?.owned?.includes(id));
+}
+
 function validateCollection(payload) {
-  if (!isRecord(payload) || !hasOnlyKeys(payload, ['purse', 'equipped', 'owned', 'israel', 'wins', 'nights', 'rankedGelt'])) {
+  const progressFields = ['purse', 'equipped', 'owned', 'israel', 'wins', 'nights', 'rankedGelt'];
+  if (!isRecord(payload) || !hasOnlyKeys(payload, [...progressFields, 'owned_skins', 'selected_skin'])) {
     return 'Collection contains an unsupported field.';
   }
-  const { purse, equipped, owned, israel } = payload;
+  const skinFields = hasCollectionSkinFields(payload);
+  const hasProgress = progressFields.some((key) => Object.hasOwn(payload, key));
+  const owned = skinFields ? payload.owned_skins : payload.owned;
+  const equipped = skinFields ? payload.selected_skin : payload.equipped;
+  if (!Array.isArray(owned) || owned.length > 64 || !Array.from(owned).every(isSkinId)
+      || new Set(owned).size !== owned.length) {
+    return 'A collection must contain up to 64 unique skin ids.';
+  }
+  if (!owned.includes(equipped)) return 'The selected skin must be owned.';
+  if (!hasProgress) return null;
+  if (skinFields && (payload.equipped !== equipped || JSON.stringify(payload.owned) !== JSON.stringify(owned))) {
+    return 'Collection skin fields disagree.';
+  }
+  const { purse, israel } = payload;
   if (!Number.isInteger(purse) || purse < 0 || purse > MAX_GELT) {
     return `purse must be an integer from 0 to ${MAX_GELT}.`;
   }
@@ -120,11 +145,6 @@ function validateCollection(payload) {
       && (!Number.isInteger(payload.rankedGelt) || payload.rankedGelt < 0 || payload.rankedGelt > MAX_GELT)) {
     return `rankedGelt must be an integer from 0 to ${MAX_GELT}.`;
   }
-  if (!Array.isArray(owned) || owned.length > 64 || !Array.from(owned).every(isSkinId)
-      || new Set(owned).size !== owned.length) {
-    return 'owned must contain up to 64 unique skin ids.';
-  }
-  if (!isSkinId(equipped) || !owned.includes(equipped)) return 'equipped must be an owned skin id.';
   if (typeof israel !== 'boolean') return 'israel must be a boolean.';
   if (Object.hasOwn(payload, 'wins') && (!Number.isInteger(payload.wins) || payload.wins < 0 || payload.wins > MAX_WINS)) {
     return `wins must be an integer from 0 to ${MAX_WINS}.`;

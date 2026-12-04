@@ -72,8 +72,9 @@ save never costs the player their build.
 ## Chanukah Spin and Frontlines
 
 The `dreidel` app defaults to `https://spin.acidlemon.com` for magic-link returns and allows
-credentialed requests from both production game origins. The browser harness mocks preview ID
-traffic. A signed-in player can sync their collection, post solo and online wins, and choose an
+credentialed requests from both production game origins and matching Vercel project previews.
+The browser harness mocks preview ID traffic. A signed-in player can sync their collection,
+including skin-only updates, post solo and online wins, and choose an
 app-only leaderboard name. Guests can read the gelt and wins rankings for today and all time.
 Today uses a separate eligible-gelt checkpoint, so players with older lifetime scores
 earn credit from their first ranked win. Cold leaderboards build a snapshot on demand.

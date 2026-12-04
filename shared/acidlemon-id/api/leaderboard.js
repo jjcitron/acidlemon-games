@@ -39,7 +39,8 @@ export default async function handler(req, res) {
     const personal = input.mine === '1';
     try {
       const { entries, ownRank } = await listEntries(store, app, input.limit, {
-        board, date, uid: personal ? readSession(req)?.uid : undefined,
+        board, date, explicitBoard: input.board !== undefined,
+        uid: personal ? readSession(req)?.uid : undefined,
       });
       const extended = input.board !== undefined || input.period !== undefined || personal;
       return send(res, 200, {

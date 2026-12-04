@@ -37,7 +37,7 @@ Requests from the production game use `https://id.acidlemon.com` with `credentia
 | `PUT /api/saves` with `{ app: 'dreidel', kind: 'collection', id: 'main', payload }` | `{ save }`. A guest receives 401. |
 | `GET /api/saves?app=dreidel&kind=collection` | `{ saves }`. A guest receives 401. |
 | `GET /api/leaderboard?app=dreidel` | Public `{ entries: [{ name, gelt, wins }] }` with an optional limit (default 10, maximum 50). |
-| `GET /api/leaderboard?app=dreidel&board=wins&period=today` | Adds `board`, `period` and today's Eastern date. Valid values are `gelt\|wins` and `today\|all`. |
+| `GET /api/leaderboard?app=dreidel&board=wins&period=today` | Adds `board`, `period` and today's Eastern date. Valid values are `gelt\|wins` and `today\|all`. An explicit board defaults to 20 entries and caps `limit` at 100. |
 | Same board GET with `mine=1` | Adds the session player's one-based `ownRank` or `null` for the returned rows. |
 | `POST /api/leaderboard` with `{ app: 'dreidel', gelt, wins, baseline? }` | `{ entry }` after recording a signed-in solo or online win. Supply the pre-win eligible `{ gelt, wins }` in `baseline` to credit the award against the separate Today checkpoint. A 409 is retryable with the same totals. |
 | `GET /api/leaderboard-name?app=dreidel` | Signed-in player gets `{ name }`, with `null` for an unset name. |
@@ -50,24 +50,30 @@ Today gelt even if their old lifetime score is higher. The service keeps the ful
 lifetime high-water values and caps daily increases. See [SCHEMA.md](SCHEMA.md) for
 validation and legacy collection handling.
 
+To sync skins alone, send `payload: { owned_skins: ['walnut', 'olive'], selected_skin: 'olive' }`.
+Subsequent saves and loads expose these fields alongside the game progress fields. Existing
+progress is retained, and the selected skin must be in the submitted ownership list.
+
 Cold GETs seed up to 100 rows per attempt. A successful GET always returns a complete
 ranking, with only `{ entries }` for requests with `app` and optional `limit`. If a
 larger cold board needs additional requests to seed, GET returns 503 with
 `Retry-After: 1` and no entries. Retry the same request to advance the saved cursor.
-Warm reads use one stored top-50 snapshot. Every response carries `Cache-Control: no-store`
+Warm reads use a stored snapshot with up to 100 rows. Every response carries `Cache-Control: no-store`
 so an HTTP cache cannot serve a score removed by account deletion. The F1/F2 per-IP
 throttle remains 60 board GETs and 30 POSTs per minute per instance.
 
-CORS still allows both `https://spin.acidlemon.com` and `https://dreidel.acidlemon.com`. Dreidel
+CORS allows both `https://spin.acidlemon.com` and `https://dreidel.acidlemon.com`, plus HTTPS Vercel
+previews with a single hostname label ending in `-joel-citrons-projects`. Dreidel
 uses `Chanukah Spin <dreidel@games.acidlemon.com>`. Frontlines adds a registry row for redirects
 and sender branding using `Cyberhell: Frontlines <frontlines@games.acidlemon.com>`. Its
 browser origin remains outside the credentialed CORS allowlist. It currently declares zero save kinds.
 
-The changes require no manual backfill or configuration changes on the existing project.
-To roll back ID, redeploy baseline `a8fd755`, deployment `dpl_8jrvUYTy5oPcQqoXyTHPtomPrSA3`.
-The older code ignores the new ranking and cooldown keys and reads collection payloads as stored.
-Its closed validator still applies to writes, so roll back the Dreidel client or keep its
-sign-in rollout closed before rolling back ID.
+The 0.2.4 changes require no manual backfill or configuration changes. Reads requesting more
+than 50 entries grow older snapshots from source rows as needed. Collection fields are additive
+and stored at the same path. To roll back this update, restore ID 0.2.3 (`e9d0aa6`). The game can
+keep reading the legacy progress fields, and skin-only writers should pause while 0.2.3 is active.
+If 0.2.3 handles leaderboard writes before a later re-upgrade, use the existing leaderboard rebuild
+script to regenerate affected snapshots from their authoritative scores. Keep every Blob record.
 
 ## Cutting Sumi over later (not this job)
 

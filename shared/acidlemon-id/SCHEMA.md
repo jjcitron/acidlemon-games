@@ -101,19 +101,24 @@ its local id through attach), and an unconstrained id could climb out of its pre
 
 ## Chanukah Spin collections and leaderboard
 
-Collections use save id `main`. A payload requires `purse` (integer 0–1,000,000), `owned`
-(up to 64 unique ids matching `^[a-z0-9][a-z0-9-]{0,39}$`), `equipped` (an owned id)
-and `israel` (boolean). Optional fields are integer `wins` (0–100,000), integer
-`rankedGelt` (0–1,000,000) and `nights` (unique integers 1–8). Old payloads without these
-fields still load. ETag-checked writes merge purse, ranked gelt and wins by maximum, union
-owned skins and nights, and use the incoming equipment and region. Collection writes
-are independent of rankings.
+Collections use save id `main`. The skin-only payload contains `owned_skins` (up to 64 unique
+skin IDs) and `selected_skin` (an owned ID). IDs come from the Chanukah Spin catalog, including
+its encoded shape and finish combinations. IDs already stored under the old syntax-only validator
+remain valid for that player. The game can also send `purse` (integer 0–1,000,000), `owned`,
+`equipped` and `israel` (boolean), with optional integer `wins` (0–100,000), integer
+`rankedGelt` (0–1,000,000) and `nights` (unique integers 1–8). If a client sends both field
+pairs, their values must agree. A skin-only write retains game progress and includes the
+skin-only fields in subsequent reads. Older saves still load.
+
+ETag-checked writes merge purse, ranked gelt and wins by maximum, union owned skins and nights,
+and use the incoming selection. Full game writes also update the region. Collection writes are
+independent of rankings.
 
 | Data | Path |
 | --- | --- |
 | All-time source rows | `id/leaderboard/dreidel/{uid}.json` |
 | Daily source rows | `id/leaderboard-days/dreidel/{YYYY-MM-DD}/{uid}.json` |
-| Ranked top 50 | `id/leaderboard-boards/dreidel/{all-or-date}/{opaque-board-id}.json` |
+| Ranked top 100 | `id/leaderboard-boards/dreidel/{all-or-date}/{opaque-board-id}.json` |
 | Display name | `display_name` on `id/user-apps/{uid}/dreidel.json` |
 | Name update cooldown | `id/leaderboard-name-cooldown/{uid}.json` |
 
@@ -155,6 +160,9 @@ unless a deleted candidate requires a rebuild to refill the ranking. A daily sna
 keeps its date discoverable if deletion is interrupted after removing a source row.
 Ranking responses use `Cache-Control: no-store` so each GET checks the current snapshot.
 Successful legacy responses contain only `{ entries }`.
+An explicit `board` enables the 20-entry default and 100-entry cap. A request for more than 50
+entries restarts an older top-50 snapshot scan before serving the expanded ranking. The optional
+snapshot `capacity` field tracks how many candidates its scan retained.
 Writes use ETag checks and contention retries from F1/F2. Public entries carry
 the name, gelt and wins. Absent
 a claimed name, the display uses `Spinner XXXX`. A claimed name must already be in
