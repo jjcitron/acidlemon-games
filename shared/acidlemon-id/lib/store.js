@@ -55,8 +55,7 @@ export async function getJsonVersioned(pathname, bustCache = false) {
 
 export async function getSnapshot(pathname) {
   const blob = await metadata(pathname);
-  // The API already has a shared cache. Use a fresh Blob URL for its origin reads so
-  // a stale response previously cached under the newest ETag cannot outlive that cache.
+  // Use a fresh Blob URL so a stale CDN response cannot hide a snapshot revision.
   return blob ? (await readBlobVersion(blob, true))?.value ?? null : null;
 }
 
