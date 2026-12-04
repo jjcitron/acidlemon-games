@@ -225,6 +225,29 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     }
   });
 
+  test('allows only exact HTTPS preview origins for the Vercel project namespace', async () => {
+    const preview = 'https://dreidel-git-feature-a1-joel-citrons-projects.vercel.app';
+    for (const [handler, methods] of endpoints) {
+      const { res } = await call(handler, { method: 'OPTIONS', origin: preview });
+      assert.equal(res.statusCode, 204);
+      assert.equal(res.headers['access-control-allow-origin'], preview);
+      assert.equal(res.headers['access-control-allow-credentials'], 'true');
+      assert.equal(res.headers['access-control-allow-methods'], [...methods, 'OPTIONS'].join(', '));
+    }
+    for (const origin of [
+      'https://joel-citrons-projects.vercel.app',
+      'https://dreidel-other-team.vercel.app',
+      preview.replace('https:', 'http:'),
+      preview.replace('dreidel-', 'extra.dreidel-'),
+      preview.replace('dreidel-', 'user@dreidel-'),
+      preview + '.example.test', preview + ':443', preview + '/', preview + '\n',
+    ]) {
+      const { res } = await call(leaderboard, { method: 'OPTIONS', origin });
+      assert.equal(res.headers['access-control-allow-origin'], undefined, origin);
+      assert.equal(res.headers['access-control-allow-credentials'], undefined, origin);
+    }
+  });
+
   test('serves the client’s auth requests with credentialed CORS', async () => {
     for (const [index, origin] of PRODUCTION_ORIGINS.entries()) {
       const cases = [
@@ -286,6 +309,8 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     const longId = 'a'.repeat(40);
     const owned = [longId, ...Array.from({ length: 63 }, (_, i) => `skin-${i}`)];
     const valid = { purse: 1_000_000, equipped: longId, owned, israel: true, wins: 100_000, nights: [1, 8] };
+    // Old clients could have saved syntactically valid IDs outside the catalog.
+    write(paths.save('dreidel', UID, 'collection', 'main'), { payload: valid });
     let result = await call(saves, {
       method: 'PUT', url: '/api/saves', cookie: COOKIE,
       body: { app: 'dreidel', kind: 'collection', id: 'main', payload: valid },
@@ -318,6 +343,42 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
       });
       assert.equal(result.res.statusCode, 400, app);
     }
+  });
+
+  test('syncs skin-only collections with game progress and rejects unknown IDs and other users', async () => {
+    const read = (cookie) => call(saves, { url: '/api/saves?app=dreidel&kind=collection', cookie });
+    const put = (payload, cookie = COOKIE) => call(saves, {
+      method: 'PUT', url: '/api/saves', cookie, body: { app: 'dreidel', kind: 'collection', id: 'main', payload },
+    });
+    const selected = 'yemenite-filigree-disc--brass';
+    const skins = { owned_skins: ['walnut', selected], selected_skin: selected };
+    assert.equal((await put(skins, 'guest')).res.statusCode, 401);
+    const fresh = await put(skins, 'other-signed');
+    assert.equal(fresh.res.statusCode, 200);
+    assert.deepEqual(fresh.data.save.payload, { purse: 0, israel: false, owned: skins.owned_skins, equipped: selected, ...skins });
+    assert.deepEqual((await read(COOKIE)).data.saves, []);
+    await put({ ...collection(99), rankedGelt: 42, israel: true, wins: 5, nights: [1, 4] });
+    const saved = await put(skins);
+    assert.equal(saved.res.statusCode, 200);
+    assert.deepEqual((await read(COOKIE)).data.saves[0].payload, {
+      purse: 99, rankedGelt: 42, israel: true, wins: 5, nights: [1, 4],
+      owned: skins.owned_skins, equipped: selected, ...skins,
+    });
+    assert.equal((await read('other-signed')).data.saves[0].payload.purse, 0);
+    const invalid = [
+      { owned_skins: 'walnut', selected_skin: 'walnut' }, { owned_skins: ['walnut'] },
+      { ...skins, selected_skin: 'silver' }, { ...skins, owned_skins: Array(65).fill(selected) },
+      { ...skins, owned_skins: [selected, selected] }, { ...skins, extra: 'x'.repeat(513 * 1024) },
+      { owned_skins: ['made-up-skin'], selected_skin: 'made-up-skin' },
+      { ...collection(), owned: ['walnut', 'made-up-skin'] },
+      { ...collection(), ...skins },
+    ];
+    for (const payload of invalid) assert.equal((await put(payload)).res.statusCode, 400);
+    assert.deepEqual((await read(COOKIE)).data.saves[0], saved.data.save);
+    assert.equal((await put({ ...collection(100), owned: ['walnut', 'olive'], equipped: 'olive' })).res.statusCode, 200);
+    const latest = (await read(COOKIE)).data.saves[0].payload;
+    assert.deepEqual(latest.owned_skins, ['walnut', selected, 'olive']);
+    assert.equal(latest.selected_skin, 'olive');
   });
 
   test('publishes ordered public pseudonyms with default and clamped limits, and rejects unsupported apps', async () => {
@@ -357,6 +418,49 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
     const unsupported = await call(leaderboard, { url: '/api/leaderboard?app=cyberkart' });
     assert.equal(unsupported.res.statusCode, 400);
     assert.ok(unsupported.data.error);
+  });
+
+  test('lazily expands old warm and partial snapshots to 100 without changing their scores', async () => {
+    const rows = Array.from({ length: 122 }, (_, index) => ({
+      user_id: index.toString(16).padStart(32, '0'), app: 'dreidel',
+      gelt: index, wins: 121 - index, updated_at: '2026-11-26T00:00:00.000Z',
+    }));
+    for (const row of rows) write(paths.leaderboardEntry('dreidel', row.user_id), row);
+    for (const [board, cursor, first] of [['gelt', null, 121], ['wins', rows[99].user_id + '.json', 0]]) {
+      const path = paths.leaderboardSnapshot('dreidel', board);
+      const oldRows = board === 'gelt' ? rows.slice(-50).reverse() : rows.slice(0, 50);
+      write(path, { rows: oldRows, cursor, revision: 'existing-fence' });
+      const url = `/api/leaderboard?app=dreidel&board=${board}&limit=101`;
+      const pending = await call(leaderboard, { url });
+      assert.equal(pending.res.statusCode, 503);
+      assert.equal(pending.res.headers['retry-after'], '1');
+      const result = await call(leaderboard, { url });
+      assert.equal(result.res.statusCode, 200);
+      assert.deepEqual(result.data.entries.map(({ gelt }) => gelt),
+        Array.from({ length: 100 }, (_, i) => board === 'gelt' ? first - i : first + i));
+      assert.equal(state.blobs.get(path).revision, 'existing-fence');
+      const reads = state.listedReads;
+      assert.deepEqual((await call(leaderboard, { url })).data, result.data);
+      assert.equal((await call(leaderboard, { url: url.split('&limit=')[0] })).data.entries.length, 20);
+      assert.equal(state.listedReads, reads);
+    }
+  });
+
+  test('keeps leaderboard reads and writes isolated in both directions even for the same player', async () => {
+    const post = (app, gelt) => call(leaderboard, { method: 'POST', cookie: COOKIE, body: { app, gelt, wins: 1 } });
+    const read = (app) => call(leaderboard, { url: `/api/leaderboard?app=${app}&board=gelt` });
+    assert.equal((await post('sumi', 100)).res.statusCode, 400);
+    assert.equal((await read('sumi')).res.statusCode, 400);
+    APPS.sumi.leaderboard = true; // A second eligible title in this test only.
+    try {
+      assert.equal((await post('sumi', 100)).res.statusCode, 200);
+      assert.deepEqual((await read('dreidel')).data.entries, []);
+      assert.equal((await post('dreidel', 50)).res.statusCode, 200);
+      assert.deepEqual((await read('sumi')).data.entries.map(({ gelt }) => gelt), [100]);
+      assert.deepEqual((await read('dreidel')).data.entries.map(({ gelt }) => gelt), [50]);
+    } finally {
+      delete APPS.sumi.leaderboard;
+    }
   });
 
   test('serves credentialed leaderboard GET and POST responses from both production origins', async () => {
@@ -538,7 +642,8 @@ describe('Dreidel identity contracts', { concurrency: false }, () => {
         const cold = await call(leaderboard, { url: url + params });
         assert.equal(cold.res.statusCode, 200);
         assert.deepEqual(Object.keys(cold.data), params ? ['entries', 'board', 'period'] : ['entries']);
-        assert.deepEqual(cold.data.entries.map(({ gelt }) => gelt), ranking);
+        const expected = params ? Array.from({ length: 20 }, (_, rank) => 20 + size - 1 - rank) : ranking;
+        assert.deepEqual(cold.data.entries.map(({ gelt }) => gelt), expected);
         assert.equal(state.listedReads - reads, size);
         assert.equal(state.listCalls - lists, Math.ceil(size / 50));
         const fetches = state.snapshotFetches;
