@@ -17,6 +17,7 @@ Tool order: Codex-first per acidlemon-studio-workflow section 3 overrides the op
 - Never change a test just to make it pass. A failing test outside your change: stop and report.
 - Only permissive licences (CC0, CC-BY, MIT, BSD, Apache, zlib, OFL). Read each file's own licence line.
 - Acidlemon game rules: no tints/recolours, no photo-real textures on low-poly, no A/T-pose, music pauses on blur, separate music/SFX sliders, touch fades with gamepad, levels unlocked on previews only.
+- Use acidlemon-kit for shared code, never copy it.
 - Rules come only from Joel's words. If this file contradicts what Joel says now, Joel wins; record the change in DECISIONS.md.
 <!-- studio-kit:end -->
 
@@ -30,6 +31,7 @@ Tool order: Codex-first per acidlemon-studio-workflow section 3 overrides the op
 (Folders, key objects, where tuning numbers live.)
 
 ## Pointers
+- (Sumi titles only; delete this line in other games) Sumi Bible (required reading for Sumi story, levels, art and copy; if a job conflicts with it, stop and ask Joel): jjcitron/acidlemon-kit `docs/sumi-bible/SUMI-BIBLE.md` (kit copy); box copy /home/box/acidlemon/shared/sumi-bible/SUMI-BIBLE.md.
 - Status: docs/agent/STATUS.md
 - Decisions and rejections (don't re-propose): docs/agent/DECISIONS.md
 - Traps and lessons: docs/agent/LESSONS.md
