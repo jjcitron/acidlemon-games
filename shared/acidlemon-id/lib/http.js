@@ -6,16 +6,25 @@ import { allowedOrigins } from './apps.js';
 
 const VERCEL_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9][a-z0-9-]{0,40}-joel-citrons-projects\.vercel\.app$/;
 
+// JSON null is typeof "object" but cannot be destructured. Arrays and other JSON
+// scalars are not request bodies either. Callers treat a plain object with missing
+// fields as a 400, so a bad body must come back as {} rather than throw.
+function plainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
 export async function readJson(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
+  if (req.body && typeof req.body === 'object') return plainObject(req.body) || {};
   if (typeof req.body === 'string' && req.body) {
-    try { return JSON.parse(req.body); } catch { return {}; }
+    try { return plainObject(JSON.parse(req.body)) || {}; } catch { return {}; }
   }
   // Fallback: read the raw stream (e.g. under `vercel dev` without auto-parse).
-  const chunks = [];
-  for await (const c of req) chunks.push(c);
-  if (!chunks.length) return {};
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return {}; }
+  try {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    if (!chunks.length) return {};
+    return plainObject(JSON.parse(Buffer.concat(chunks).toString('utf8'))) || {};
+  } catch { return {}; }
 }
 
 // Read JSON while enforcing a byte limit whether Vercel has already parsed the body or left it as
@@ -60,7 +69,9 @@ export async function readJsonLimited(req, maxBytes) {
     return { ok: false, status: 413, error: 'Request body is too large.' };
   }
   try {
-    return { ok: true, value: JSON.parse(raw) };
+    const value = JSON.parse(raw);
+    if (!plainObject(value)) return { ok: false, status: 400, error: 'Invalid JSON body.' };
+    return { ok: true, value };
   } catch {
     return { ok: false, status: 400, error: 'Invalid JSON body.' };
   }

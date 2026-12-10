@@ -128,3 +128,4 @@ require staging credentials and are tracked in [INTEGRATION.md](./INTEGRATION.md
 - Guest work lives in the browser until a link is clicked.
 - Redirect targets come from the server-side app registry, never from request input.
 - The public Blob store never receives a raw email.
+- A body that is missing, invalid JSON, or not a JSON object is a 400 JSON error. Handlers do not throw.
