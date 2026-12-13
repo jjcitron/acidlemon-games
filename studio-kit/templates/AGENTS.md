@@ -18,6 +18,9 @@ Tool order: Codex-first per acidlemon-studio-workflow section 3 overrides the op
 - Only permissive licences (CC0, CC-BY, MIT, BSD, Apache, zlib, OFL). Read each file's own licence line.
 - Acidlemon game rules: no tints/recolours, no photo-real textures on low-poly, no A/T-pose, music pauses on blur, separate music/SFX sliders, touch fades with gamepad, levels unlocked on previews only.
 - Use acidlemon-kit for shared code, never copy it.
+- Reuse before you build (Joel 2026-12-12): never write or regenerate multiplayer/rooms, controller or touch-layout customization, gamepad, or Acidlemon ID sign-up/sign-in code. Import the pinned acidlemon-kit package (online, layout-editor, touch, gamepad, acidlemon-id). A kit gap is fixed in the kit; if a job seems to need a second copy, stop and report.
+- Use shared assets (Joel 2026-12-12): models, rigs, animations, VFX, UI kits and audio in acidlemon-games/studio-kit/SHARED-REGISTRY.md are used as they are. Never regenerate, re-create or restyle a registered asset.
+- Before writing a job for the local coder on the gaming PC, read acidlemon-games/studio-kit/LOCAL-CODER.md and follow it (one step, two files, exact check line, no Ollama model names).
 - Rules come only from Joel's words. If this file contradicts what Joel says now, Joel wins; record the change in DECISIONS.md.
 <!-- studio-kit:end -->
 
