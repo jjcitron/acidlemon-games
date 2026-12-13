@@ -97,5 +97,17 @@ Lemonade runs on the gaming PC at `http://127.0.0.1:13305` (OpenAI-compatible AP
 
 - One job runs at a time. The GPU has 16 GB and the model uses about 13.7 GB while loaded. It unloads after 10 idle minutes.
 - Effigy (the 3D asset tool at `A:\dev\Effigy`, see `studio-kit/ASSET-PIPELINE.md`) needs the same GPU. Do not queue a local-coder job while an Effigy job is generating, and do not start Effigy work while a local-coder job runs. The local coder never generates 3D assets; asset work goes through Effigy.
+
+## Effigy and local-coder jobs: check, stop, start (Grok Bot dev bot and any agent on the gaming PC)
+
+Run these on the gaming PC before you queue a local-coder job:
+
+1. Check: `powershell -NoProfile -ExecutionPolicy Bypass -File A:\dev\tools\effigy-ctl.ps1 status`. It prints one JSON line, for example `{"running":true,"api":true,"busy":false,"workers":0,"vramMB":1042}`.
+2. If `"running":false`, queue the job.
+3. If `"running":true` and `"busy":false`, Effigy is idle. Stop it to free the GPU, then queue the job: `powershell -NoProfile -ExecutionPolicy Bypass -File A:\dev\tools\effigy-ctl.ps1 stop` (prints `STOPPED n process(es), 0 left, VRAM now ... MB`).
+4. If `"busy":true`, an asset job is generating. Do not stop it and do not queue. Wait, checking every 2 minutes; a character step takes under 3 minutes. If it is still busy after 15 minutes, ask Joel. Stopping a busy Effigy loses the step that is running (finished steps are kept).
+5. After your local-coder jobs are done, start Effigy again only if you stopped it: `powershell -NoProfile -ExecutionPolicy Bypass -File A:\dev\tools\effigy-ctl.ps1 start` (prints `STARTED http://127.0.0.1:8000`). It refuses while the kill switch is paused.
+
+Only use `effigy-ctl.ps1`. Do not kill python or uv processes by name: other AI tools on this PC use them too. The kill switch (`A:\dev\ai-killswitch`) already stops Effigy on pause and restarts it on resume. While `A:\dev\ai-killswitch\state\PAUSED.flag` exists, start nothing.
 - The worker pauses for games and for the kill switch in `A:\dev\ai-killswitch`. A paused job is not a failed job.
 - The worker commits as Joel Citron on a `local-coder/<branch>` branch in a worktree and never pushes.

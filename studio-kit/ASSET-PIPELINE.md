@@ -12,7 +12,7 @@ Do not use the old TRELLIS install at `A:\dev\ai\trellis2` (StableProjectorz) fo
 
 ## What Effigy is
 
-Effigy (MIT, https://github.com/SifuInTheShell/Effigy) runs locally at `A:\dev\Effigy`. Its web UI and API are at http://127.0.0.1:8000 on the gaming PC only. To start it, run `A:\dev\Effigy\run.bat`.
+Effigy (MIT, https://github.com/SifuInTheShell/Effigy) runs locally at `A:\dev\Effigy`. Its web UI and API are at http://127.0.0.1:8000 on the gaming PC only. Start, stop and check it with `A:\dev\tools\effigy-ctl.ps1 start|stop|status` (`status` prints JSON with `running` and `busy`). The AI kill switch stops it on pause and restarts it on resume.
 
 It makes game-ready assets from a sentence or a picture through these steps:
 
@@ -72,6 +72,7 @@ Use Pixal3D when matching the concept's colours matters more than clean shapes. 
 
 - **Gaming PC only, one GPU job at a time.** Effigy and the local coder both need most of the 16 GB GPU.
   - Before starting Effigy work, check that `A:\dev\local-coder\queue\` is empty and `llama-server` is not running.
+  - Before queuing a local-coder job, follow the Effigy section of `LOCAL-CODER.md`: stop an idle Effigy with `effigy-ctl.ps1 stop`, never a busy one.
   - Do not queue a local-coder job while Effigy is generating.
 - **Never AiMG.** AiMG work never goes on the gaming PC.
 - **Agents on another machine** (laptop, box) cannot reach 127.0.0.1:8000. They ask Joel or a gaming-PC session to run the asset job.
