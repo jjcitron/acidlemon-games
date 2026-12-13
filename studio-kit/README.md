@@ -28,3 +28,5 @@ git config core.hooksPath .githooks
 ```
 
 `--install` preserves game-specific text and existing agent records. `--apply` never targets `main`, `master`, or `prod`.
+
+The managed block also carries Joel's coder order, daily cap, subagent and Claude account rules (2026-12-13).
