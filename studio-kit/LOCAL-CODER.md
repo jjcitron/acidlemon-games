@@ -96,5 +96,6 @@ Lemonade runs on the gaming PC at `http://127.0.0.1:13305` (OpenAI-compatible AP
 ## Limits to respect
 
 - One job runs at a time. The GPU has 16 GB and the model uses about 13.7 GB while loaded. It unloads after 10 idle minutes.
+- Effigy (the 3D asset tool at `A:\dev\Effigy`, see `studio-kit/ASSET-PIPELINE.md`) needs the same GPU. Do not queue a local-coder job while an Effigy job is generating, and do not start Effigy work while a local-coder job runs. The local coder never generates 3D assets; asset work goes through Effigy.
 - The worker pauses for games and for the kill switch in `A:\dev\ai-killswitch`. A paused job is not a failed job.
 - The worker commits as Joel Citron on a `local-coder/<branch>` branch in a worktree and never pushes.
