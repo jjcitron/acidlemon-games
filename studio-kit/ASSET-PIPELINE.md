@@ -42,7 +42,7 @@ The script `A:\dev\tools\effigy-trial\run_chain.py` drives this over the HTTP AP
 | `prep` | `{"pick": N}` |
 | `canon` | `{}`, which re-poses to an A-pose. Check `gate.json` shows `"pose": "a"`. |
 | `prep` | `{}` on the canon version |
-| `trellis2` | `{"weights": "<GENERATOR>"}` (see below) |
+| `trellis2` | `{"weights": "fast"}` (TRELLIS.2; see below) |
 | `clean` | `{"height_m": 1.8}` (the character's real height) |
 | `remesh` | `{"faces": 10000, "topology": "tri", "symmetry": "x"}` |
 | `uv`, then `bake` | `{}`, then `{"texture_size": 2048, "normal_map": true}` |
