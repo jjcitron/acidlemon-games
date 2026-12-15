@@ -1,5 +1,9 @@
 # Agent status
 
+## 2026-12-14 · Tokizu sign-in
+
+Acidlemon ID accepts id.tokizu.app. That host sets a .tokizu.app session cookie. Requests to id.acidlemon.com still set the .acidlemon.com cookie. Clash, Climb, Crossfire, Cyberhell, GemFight and Tear Runner Tokizu origins are on the CORS allowlist. Clash and Cyberhell magic links can return to their Tokizu hosts. No deploy in this job.
+
 ## 2026-12-04 · Dreidel shared ID
 
 The follow-up to job 20261126-1318 adds skin-only writes, exact Vercel project preview CORS, and 20/100 ranking limits when a board is named. Existing game progress fields and older board queries remain compatible. The integration guide covers lazy snapshot expansion and rollback.

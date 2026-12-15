@@ -71,16 +71,37 @@ export const APPS = {
 
 export const APP_IDS = Object.keys(APPS);
 
+// Tokizu production origins. Keys are registry ids when the title already has one
+// (clash → clash-of-steel-blades, cyberhell → cyberhell). climb, crossfire, gemfight
+// and tear-runner are not registry ids yet; their origins are still CORS-allowed.
+// Primary Acidlemon origins above are unchanged.
+export const TOKIZU_GAME_ORIGINS = {
+  'clash-of-steel-blades': 'https://clash.tokizu.app',
+  climb: 'https://climb.tokizu.app',
+  crossfire: 'https://crossfire.tokizu.app',
+  cyberhell: 'https://cyberhell.tokizu.app',
+  gemfight: 'https://gemfight.tokizu.app',
+  'tear-runner': 'https://tear-runner.tokizu.app',
+};
+
 export function isApp(app) {
   return Object.prototype.hasOwnProperty.call(APPS, String(app || ''));
+}
+
+// The only non-primary redirect we accept: the Tokizu origin registered for that app.
+// Acidlemon extra origins keep redirecting to the primary origin.
+export function tokizuReturnOrigin(app, origin) {
+  if (!isApp(app) || typeof origin !== 'string') return null;
+  const registered = TOKIZU_GAME_ORIGINS[app];
+  return origin === registered ? registered : null;
 }
 
 export function appOrNull(app) {
   return isApp(app) ? APPS[app] : null;
 }
 
-// Allowed CORS origins: every registered title, plus any extra origins named in
-// ACIDLEMON_EXTRA_ORIGINS (comma-separated) for preview deploys and local dev.
+// Allowed CORS origins: every registered title, the Tokizu game origins, plus any
+// extra origins named in ACIDLEMON_EXTRA_ORIGINS (comma-separated) for preview deploys and local dev.
 export function allowedOrigins() {
   const extra = String(process.env.ACIDLEMON_EXTRA_ORIGINS || '')
     .split(',')
@@ -88,5 +109,5 @@ export function allowedOrigins() {
     .filter(Boolean);
   const registered = APP_IDS.filter((id) => APPS[id].browserCors !== false)
     .flatMap((id) => [APPS[id].origin, ...(APPS[id].extraOrigins || [])]);
-  return [...new Set([...registered, ...extra])];
+  return [...new Set([...registered, ...Object.values(TOKIZU_GAME_ORIGINS), ...extra])];
 }

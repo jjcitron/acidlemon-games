@@ -2,7 +2,7 @@
 
 One Acidlemon identity across its game titles and website. Magic link by email (Mailgun, from
 acidlemon.com),
-one session cookie on `.acidlemon.com`, guest-create with sign-in required to save.
+one session cookie on `.acidlemon.com` (and `.tokizu.app` when the request host is `id.tokizu.app`), guest-create with sign-in required to save.
 
 Extracted from the live Sumi implementation in `samurai-action-game-repo/api/`. **Those Sumi files
 were not modified** — this is a copy that generalises them. Sumi keeps running on its own auth
@@ -13,15 +13,19 @@ until it is cut over in a later packet.
 
 ## Shape
 
-Deployed **once** as its own Vercel project at `https://id.acidlemon.com`. Registered titles and
-`acidlemon.com` call it cross-origin with `credentials: 'include'`; the session cookie is scoped to
-`.acidlemon.com`. `www.acidlemon.com` is also an approved CORS origin. That way there is exactly one
-auth implementation, not vendored copies that drift.
+Deployed as its own Vercel project at `https://id.acidlemon.com`, and also served at
+`https://id.tokizu.app` for Tokizu titles. Registered titles call it with `credentials: 'include'`.
+A request to `id.acidlemon.com` still sets `Domain=.acidlemon.com`. A request to `id.tokizu.app`
+sets `Domain=.tokizu.app`. The browser will not accept the other domain from that host.
+`www.acidlemon.com` is also an approved CORS origin. Pages on `*.tokizu.app` should use
+`https://id.tokizu.app` so the Lax cookie is same-site. The shared client does that from the page
+hostname unless `base` is passed. That way there is exactly one auth implementation, not vendored copies that drift.
 
 ```
 lib/apps.js     app registry — hosts, branding, allowed save kinds, CORS allowlist
 lib/ids.js      opaque stable user ids (HMAC of email)
-lib/session.js  HMAC-signed cookie on .acidlemon.com
+lib/session.js  HMAC-signed cookie on .acidlemon.com, or .tokizu.app for id.tokizu.app
+lib/hosts.js    production id hosts and which cookie domain each one may set
 lib/store.js    Vercel Blob helpers (from Sumi)
 lib/mailgun.js  magic-link email, branded per title (from Sumi)
 lib/schema.js   record shapes, blob paths, validation, fighter-kit slots
@@ -126,6 +130,6 @@ require staging credentials and are tracked in [INTEGRATION.md](./INTEGRATION.md
 - No second auth system. If a title needs sign-in, it calls this.
 - Membership is `user_apps` rows, never a `users.app` column.
 - Guest work lives in the browser until a link is clicked.
-- Redirect targets come from the server-side app registry, never from request input.
+- Redirect targets come from the server-side app registry, never from request input. A Tokizu return host is used only when it is the origin registered for that app.
 - The public Blob store never receives a raw email.
 - A body that is missing, invalid JSON, or not a JSON object is a 400 JSON error. Handlers do not throw.

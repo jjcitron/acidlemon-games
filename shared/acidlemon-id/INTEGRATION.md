@@ -29,6 +29,8 @@ For the other two titles, the same shape applies; neither is touched by this job
 
 Requests from the production game use `https://id.acidlemon.com` with `credentials: 'include'` and JSON bodies. Browser QA uses a mocked ID transport. The cookie is Secure and SameSite=Lax on `.acidlemon.com`.
 
+Tokizu pages (`clash`, `climb`, `crossfire`, `cyberhell`, `gemfight`, and `tear-runner` `.tokizu.app`) call `https://id.tokizu.app`. That host sets the same cookie name on `.tokizu.app`. Clash (`clash-of-steel-blades`) and Cyberhell (`cyberhell`) can be sent back to their Tokizu origin. The other four origins are allowed for credentialed browser calls. Their app ids are not in the registry yet. Attaching the `id.tokizu.app` domain is a deploy step and is not done here.
+
 | Request | Response |
 | --- | --- |
 | `GET /api/auth/me` | Signed-in user or 401 |
