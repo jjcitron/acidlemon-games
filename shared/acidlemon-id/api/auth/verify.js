@@ -4,8 +4,9 @@
 import { send } from '../../lib/http.js';
 import { getJson, removeByPath } from '../../lib/store.js';
 import { sessionCookie } from '../../lib/session.js';
+import { requestHost } from '../../lib/hosts.js';
 import { paths } from '../../lib/schema.js';
-import { APPS, isApp } from '../../lib/apps.js';
+import { APPS, isApp, tokizuReturnOrigin } from '../../lib/apps.js';
 import { touchUser } from '../../lib/users.js';
 import { userId } from '../../lib/ids.js';
 import { logSigninSuccess } from '../../lib/signinEvent.js';
@@ -26,7 +27,9 @@ export default async function handler(req, res) {
   const rec = await getJson(paths.loginToken(token));
   if (!rec) return fail(fallback, 'invalid');
 
-  const origin = isApp(rec.app) ? APPS[rec.app].origin : fallback;
+  const primary = isApp(rec.app) ? APPS[rec.app].origin : fallback;
+  // Only a Tokizu origin registered for this app may replace the Acidlemon return host.
+  const origin = tokizuReturnOrigin(rec.app, rec.returnOrigin) || primary;
 
   if (Date.now() > rec.exp) {
     await removeByPath(paths.loginToken(token));
@@ -57,7 +60,7 @@ export default async function handler(req, res) {
 
   res
     .writeHead(302, {
-      'Set-Cookie': sessionCookie(rec.email),
+      'Set-Cookie': sessionCookie(rec.email, requestHost(req)),
       Location: dreidelNext?.href ?? `${origin}${safeNext}${sep}auth=ok`,
     })
     .end();
