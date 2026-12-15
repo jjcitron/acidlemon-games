@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 process.env.SESSION_SECRET = 'selftest-session-secret';
 process.env.ID_SECRET = 'selftest-id-secret';
 
-const { APPS, APP_IDS, isApp, allowedOrigins } = await import('../lib/apps.js');
+const { APPS, APP_IDS, isApp, allowedOrigins, appIdForTokizuOrigin } = await import('../lib/apps.js');
 const {
   paths, validateSave, validateFighterKit, emptyFighterKit, defaultPreferences,
   validatePreferences, MAX_PREFS_BODY_BYTES, FIGHTER_KIT_SLOTS, SAVE_KINDS, kindAllowed, isSaveId,
@@ -27,7 +27,25 @@ const ok = (name, cond) => { if (cond) pass++; else fails.push(name); };
 const eq = (name, a, b) => ok(`${name} (got ${JSON.stringify(a)})`, a === b);
 
 // ---- app registry ----------------------------------------------------------
-eq('seven titles and the website registered', APP_IDS.length, 8);
+eq('eleven titles and the website registered', APP_IDS.length, 12);
+const tokizuApps = [
+  ['clash-of-steel-blades', 'https://clash.tokizu.app'],
+  ['climb', 'https://climb.tokizu.app'],
+  ['crossfire', 'https://crossfire.tokizu.app'],
+  ['cyberhell', 'https://cyberhell.tokizu.app'],
+  ['gemfight', 'https://gemfight.tokizu.app'],
+  ['tear-runner', 'https://tear-runner.tokizu.app'],
+];
+for (const [id, origin] of tokizuApps) {
+  eq(`tokizu origin ${origin} resolves to ${id}`, appIdForTokizuOrigin(origin), id);
+  ok(`${origin} is CORS-allowed`, allowedOrigins().includes(origin));
+}
+for (const id of ['climb', 'crossfire', 'gemfight', 'tear-runner']) {
+  eq(`${id} origin is its Tokizu host`, APPS[id].origin, tokizuApps.find((row) => row[0] === id)[1]);
+  eq(`${id} has no save kinds yet`, APPS[id].kinds.length, 0);
+}
+eq('clash acidlemon origin unchanged', APPS['clash-of-steel-blades'].origin, 'https://clashofsteelblades.acidlemon.com');
+eq('cyberhell acidlemon origin unchanged', APPS.cyberhell.origin, 'https://cyberhell.acidlemon.com');
 for (const id of ['sumi', 'space-runner-3d', 'clash-of-steel-blades', 'cyberhell', 'cyberkart', 'acidlemon-com']) {
   ok(`app ${id} exists`, isApp(id));
   if (id !== 'acidlemon-com') ok(`app ${id} has acidlemon origin`, APPS[id].origin.endsWith('.acidlemon.com'));
