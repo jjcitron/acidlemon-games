@@ -46,7 +46,8 @@ CREATE TABLE saves (
 ```
 
 `app` ids: `sumi`, `space-runner-3d`, `clash-of-steel-blades`, `cyberhell`, `cyberkart`,
-`dreidel`, `frontlines`, `acidlemon-com`. The website has no save kinds and uses the shared account and
+`dreidel`, `frontlines`, `acidlemon-com`, `climb`, `crossfire`, `gemfight`, `tear-runner`.
+The website has no save kinds and uses the shared account and
 preferences API. Save kinds are `level`, `fighter`, `pack`, and `collection`.
 
 A `kind` is only accepted for an app that declares it (`lib/apps.js` → `kinds`), so a Cyberhell
@@ -214,9 +215,11 @@ identity's. Textures/meshes come later.
 
 ## Session
 
-One HMAC-signed httpOnly cookie, `acidlemon_session`, on `Domain=.acidlemon.com`, so a single
-magic link covers every registered title and the website hosts. `Secure`, `SameSite=Lax` (Lax
-survives the top-level GET navigation the magic link performs), 30-day `Max-Age`, and the signed payload's `iat` is rejected
+One HMAC-signed httpOnly cookie, `acidlemon_session`. `id.acidlemon.com` sets `Domain=.acidlemon.com`,
+so a single magic link covers every registered Acidlemon title and the website hosts. `id.tokizu.app`
+sets `Domain=.tokizu.app` for Tokizu titles. A response can set only the domain of the host that sent it,
+so the Acidlemon cookie attributes are unchanged. `Secure`, `SameSite=Lax` (Lax
+survives the top-level GET navigation the magic link performs, and same-site fetches to the matching id host), 30-day `Max-Age`, and the signed payload's `iat` is rejected
 past the same window so a copied token can't outlive its cookie.
 
 `readSession()` re-derives `user_id` from the email in the payload rather than reading a `uid`
