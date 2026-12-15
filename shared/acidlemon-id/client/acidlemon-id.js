@@ -10,14 +10,30 @@
 // Guest work is never lost: save() writes it to local storage first, so a failed or unauthenticated
 // save still leaves the player's build on disk. After the magic link lands, flushGuest() folds it in.
 //
-// Every request is credentialed. The session cookie is scoped to .acidlemon.com, so one sign-in
-// works across registered Acidlemon apps — but the browser only attaches it cross-origin when the request
-// sets credentials:'include' AND the service echoes the exact origin back.
+// Every request is credentialed. On an Acidlemon host the cookie is .acidlemon.com and
+// the client calls id.acidlemon.com. On a Tokizu host the cookie is .tokizu.app, so the
+// client calls id.tokizu.app (same site, SameSite=Lax). An explicit `base` still wins.
 
 const DEFAULT_BASE = 'https://id.acidlemon.com';
+const TOKIZU_BASE = 'https://id.tokizu.app';
+
+// location.hostname has no port. A trailing dot is ignored. A lookalike suffix stays on Acidlemon.
+export function serviceBaseForHostname(hostname) {
+  let host = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
+  if (host === 'tokizu.app' || host.endsWith('.tokizu.app')) return TOKIZU_BASE;
+  return DEFAULT_BASE;
+}
+
+function defaultBase() {
+  try {
+    return serviceBaseForHostname(globalThis.location?.hostname);
+  } catch {
+    return DEFAULT_BASE;
+  }
+}
 
 export class AcidlemonId {
-  constructor({ app, base = DEFAULT_BASE, storage } = {}) {
+  constructor({ app, base = defaultBase(), storage } = {}) {
     if (!app) throw new Error('AcidlemonId needs an app id');
     this.app = app;
     this.base = String(base).replace(/\/$/, '');

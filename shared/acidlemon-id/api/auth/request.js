@@ -5,7 +5,8 @@ import { readJson, send, methodGuard, cors } from '../../lib/http.js';
 import { putJson, getJson } from '../../lib/store.js';
 import { sendMagicLink } from '../../lib/mailgun.js';
 import { paths } from '../../lib/schema.js';
-import { isApp } from '../../lib/apps.js';
+import { isApp, tokizuReturnOrigin } from '../../lib/apps.js';
+import { magicLinkBase } from '../../lib/hosts.js';
 import { userId, randomToken } from '../../lib/ids.js';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -35,15 +36,17 @@ export default async function handler(req, res) {
 
   const token = randomToken();
   const now = Date.now();
+  const returnOrigin = tokizuReturnOrigin(app, req.headers?.origin);
   await putJson(paths.loginToken(token), {
     email: clean,
     app,
     next: safeNext,
     exp: now + TOKEN_TTL_MS,
+    ...(returnOrigin ? { returnOrigin } : {}),
   });
   await putJson(paths.loginCooldown(uid), { issuedAt: now });
 
-  const base = process.env.ID_URL || `https://${req.headers.host}`;
+  const base = magicLinkBase(req);
   const link = `${base}/api/auth/verify?token=${token}`;
 
   try {

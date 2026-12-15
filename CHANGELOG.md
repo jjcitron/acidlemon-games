@@ -2,6 +2,10 @@
 
 - The studio commit hook allows inherited placeholder-only .env.example files and continues to block other environment files.
 
+## Acidlemon ID 0.2.5 · 2026-12-14
+
+- Sign-in on Tokizu uses id.tokizu.app and a .tokizu.app session cookie. Acidlemon hosts still use the .acidlemon.com cookie. Clash, Climb, Crossfire, Cyberhell, GemFight and Tear Runner Tokizu origins are allowed.
+
 ## Acidlemon ID 0.2.4 · 2026-12-04
 
 - Chanukah Spin can sync validated skins on their own and request up to 100 results on each ranking board. ID also accepts matching Vercel project preview origins.
