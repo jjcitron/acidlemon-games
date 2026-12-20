@@ -28,3 +28,5 @@ git config core.hooksPath .githooks
 ```
 
 `--install` preserves game-specific text and existing agent records. `--apply` never targets `main`, `master`, or `prod`.
+
+Reference docs: `ASSET-PIPELINE.md` (Effigy), `PLAYTEST-BOTS.md` (does it play), `VISUAL-QA.md` (does it look like the target), `LOCAL-CODER.md`, `SHARED-REGISTRY.md`.

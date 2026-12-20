@@ -13,7 +13,7 @@ This is the native repository entrypoint adapter.
 <!-- studio-kit:begin (managed by acidlemon-games/studio-kit; edit there, not here) -->
 Read first, always: this file. Then only the docs/agent file your task touches. Never read every file "to get context".
 Also follow loop/policy/STARTUP.md (operating manual) and the Acidlemon studio workflow.
-Tool order: Codex-first per acidlemon-studio-workflow section 3 overrides the operating manual's "Claude remains the primary orchestrator" line in Acidlemon repos (Joel 2026-12-01).
+Tool order: the "Who does the work" section of Joel's global agent rules (Joel 2026-12-13, usage rules 2026-12-14) decides who does each job. It overrides every older Codex-first, Sol-orchestrator or Claude-primary line, including the ones further down this file and in CLAUDE.md, CODEX.md and ROUTING.md.
 
 ## Who you're working for
 - Joel designs and plays; he doesn't read the code. Plain words, answer first, 5 lines max.
@@ -74,8 +74,8 @@ Codex / multi-agent entrypoint for this repo.
 8. `loop/contract.md` — acts alone / queues / wakes
 9. `loop/memory/STATE.md` — current state
 10. `loop/memory/AGENT_NOTES.md` — repository-local lane board
-11. `codex_operating_manual.md` — full doctrine (reference; do not paste whole file into every turn)
-12. `config/providers.md` — real CLI invocations for seats
+11. `codex_operating_manual.md` (in the operating_manual repo, not this one) — full doctrine (reference; do not paste whole file into every turn)
+12. `config/providers.md` (in the operating_manual repo, not this one) — real CLI invocations for seats
 
 ## Runtime
 - Deterministic gate: `loop/guardrails/verify.sh` (Windows: `loop/guardrails/verify.ps1`)
@@ -94,5 +94,5 @@ Codex / multi-agent entrypoint for this repo.
 See `CODEX.md` NEVER block. Short form: no self-graded done, no unattended auth/billing/migrations/secrets, no dependency adds, no test deletion to pass, no Sol on quiet triage, no open-ended subagent waits.
 
 ## Sibling
-Claude agents use `CLAUDE.md` + `claude_operating_manual.md`. Same `loop/` runtime.
+Claude agents use `CLAUDE.md` + `claude_operating_manual.md` (in the operating_manual repo, not this one). Same `loop/` runtime.
 Cross-provider orchestration (including Grok 4.5) uses `ROUTING.md` + skill `loop/skills/multi-model-dispatch/`.

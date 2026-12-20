@@ -12,7 +12,7 @@ Native adapter: Claude remains the primary in-repository developer/orchestrator.
 
 # CLAUDE.md
 
-Local operating constitution for repo-agent work. Workflow detail belongs in `loop/skills/` and `claude_operating_manual.md`.
+Local operating constitution for repo-agent work. Workflow detail belongs in `loop/skills/` and `claude_operating_manual.md` (in the operating_manual repo, not this one).
 
 ## REPOSITORY DISCOVERY
 - Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary. Claude is the primary in-repo developer/orchestrator, but shares project law and active-lane state with every harness. More-specific nested instructions govern their subtrees; never work through another live claim.
@@ -44,9 +44,10 @@ Local operating constitution for repo-agent work. Workflow detail belongs in `lo
 - Repository-local lane board: `loop/memory/AGENT_NOTES.md`
 - Skills: `loop/skills/<name>/SKILL.md`
 - Multi-provider routing: `ROUTING.md` + `REVIEW-RUBRIC.md` + `loop/routing/`
-- Provider cookbook: `config/providers.md`
+- Provider cookbook: `config/providers.md` (in the operating_manual repo, not this one)
 
 ## DISPATCH
+Superseded for who does which job: follow the tool order in AGENTS.md (Joel's "Who does the work" rules). The model map below applies only to Claude subagent levels inside a Claude job.
 Model map (dated config as of 2026-07, not durable law — update when the lineup changes):
 - conductor = the session's chosen model (Fable or Opus)
 - strongest = Opus

@@ -37,7 +37,7 @@ The script `A:\dev\tools\effigy-trial\run_chain.py` drives this over the HTTP AP
 
 | Step | Params |
 |---|---|
-| `brief` | `{"prompt": "stylised low-poly <character>, <2-3 costume details>, hand-painted flat colours", "category": "character"}` |
+| `brief` | `{"prompt": "realistic illustrated <character>, <2-3 costume details>, real-feeling skin and cloth texture, ink linework and grit", "category": "character"}` (the 2026-12-12 trial used an older "stylised low-poly, flat colours" prompt; the studio art direction replaces it) |
 | `concepts` | `{}`, which gives four candidates. Pick the one with the clearest gap between arms and body. |
 | `prep` | `{"pick": N}` |
 | `canon` | `{}`, which re-poses to an A-pose. Check `gate.json` shows `"pose": "a"`. |
@@ -64,7 +64,7 @@ Use Pixal3D when matching the concept's colours matters more than clean shapes. 
 - Watch for what the A-pose step drops. Held weapons and belts can disappear (the trial Ronin lost its katana). Put a weapon back as a rigid part on the hand bone (`rig_skin` `{"rigid": {"Sword": "RightHand"}}` after `parts`), not by re-generating.
 - Studio rules still apply:
   - The A-pose is only the rigging pose. No character stands in an A or T pose in the game.
-  - Prompt for stylised, flat-coloured looks. No photo-real textures on low-poly.
+  - Prompt for the studio art direction: realistic illustration, real-feeling skin and texture, ink and grit. Not plastic, not Pixar, not photorealism.
   - No tints or recolours of the result. A wrong colour means a new concept, not a tint.
 - New assets go through the Art Gate. They are added to `SHARED-REGISTRY.md` before a second game uses them.
 

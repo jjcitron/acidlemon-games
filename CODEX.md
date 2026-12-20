@@ -11,7 +11,7 @@ Native adapter: Codex coordinates portfolio work and respects the selected task 
 
 # CODEX.md
 
-Local operating constitution for **OpenAI Codex** repo-agent work. Workflow detail belongs in `loop/skills/` and `codex_operating_manual.md`.
+Local operating constitution for **OpenAI Codex** repo-agent work. Workflow detail belongs in `loop/skills/` and `codex_operating_manual.md` (in the operating_manual repo, not this one).
 
 Sibling Claude constitution: `CLAUDE.md` (same `loop/` runtime; different model dispatch).
 
@@ -45,9 +45,9 @@ Sibling Claude constitution: `CLAUDE.md` (same `loop/` runtime; different model 
 - Cross-harness coordination: `loop/coordination.md`
 - Repository-local lane board: `loop/memory/AGENT_NOTES.md`
 - Skills: `loop/skills/<name>/SKILL.md`
-- Doctrine: `codex_operating_manual.md`
+- Doctrine: `codex_operating_manual.md` (in the operating_manual repo, not this one)
 - Multi-provider routing: `ROUTING.md` + `REVIEW-RUBRIC.md` + `loop/routing/`
-- Provider cookbook: `config/providers.md`
+- Provider cookbook: `config/providers.md` (in the operating_manual repo, not this one)
 
 ## DISPATCH
 Model map (dated config as of 2026-07, not durable law — update when the lineup changes).
