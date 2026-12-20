@@ -1,6 +1,6 @@
 # Cross-harness coordination
 
-At repository start, every harness identifies the repository root and reads `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present, then follows all runtime artifacts they reference. Claude is the primary in-repo developer/orchestrator, but all harnesses share project law and active-lane state. More-specific nested instructions govern their subtrees. Never work through another live host-global or repository-local claim.
+At repository start, every harness identifies the repository root and reads `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present, then follows all runtime artifacts they reference. All harnesses share project law and active-lane state. Who does which job follows the tool order in AGENTS.md (Joel's "Who does the work" rules). More-specific nested instructions govern their subtrees. Never work through another live host-global or repository-local claim.
 
 Use two layers when a host has multiple coding agents or repositories:
 

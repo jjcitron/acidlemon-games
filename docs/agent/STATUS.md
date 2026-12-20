@@ -1,5 +1,10 @@
 # Agent status
 
+## 2026-12-19 · Studio kit lands; rule files agree (AG-51)
+
+The studio-kit branch is merged onto the integration line. AGENTS.md, CLAUDE.md, CODEX.md and the studio-kit AGENTS template now defer to the "Who does the work" order in the global agent rules, and point at the operating-manual files that live outside this repo. ASSET-PIPELINE.md prompts Effigy for the studio art direction instead of flat low-poly. New `studio-kit/VISUAL-QA.md` describes the reference-shot loop built in acidlemon-kit (AG-52).
+
+
 ## 2026-12-14 · Tokizu sign-in
 
 Acidlemon ID accepts id.tokizu.app. That host sets a .tokizu.app session cookie. Requests to id.acidlemon.com still set the .acidlemon.com cookie. Climb, Crossfire, GemFight and Tear Runner are registered app ids at their tokizu.app origins. Clash and Cyberhell keep their Acidlemon origins and can return to Tokizu. No deploy in this job.

@@ -1,9 +1,21 @@
+Read AGENTS.md first. It is the handover file for this repo.
+<!-- operating-manual:startup:begin -->
+## Operating manual startup adapter
+Read `loop/policy/STARTUP.md`, then `loop/policy/SHARED.md` from the repository root.
+Read `loop/policy/ROUTING.md` when selecting workers or crossing providers.
+Use the read-only preflight for claim-history summaries; never dump full host boards or ledgers into model context.
+Those policies override only obsolete shared process, model, or budget defaults; local project safety and product laws remain in force.
+Discover `AGENTS.md`, `CLAUDE.md`, `CODEX.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present, then follow `ROUTING.md`, `loop/coordination.md`, `loop/contract.md`, and the existing `loop/guardrails/verify.sh` or `verify.ps1` gate.
+Check the nearest nested `AGENTS.md` before working in a subtree and use the existing claims/coordination references for shared files.
+Native adapter: Claude-specific laws for this repo. Who does which job follows the tool order in AGENTS.md (Joel's "Who does the work" rules), not this file.
+<!-- operating-manual:startup:end -->
+
 # CLAUDE.md
 
-Local operating constitution for repo-agent work. Workflow detail belongs in `loop/skills/` and `claude_operating_manual.md`.
+Local operating constitution for repo-agent work. Workflow detail belongs in `loop/skills/` and `claude_operating_manual.md` (in the operating_manual repo, not this one).
 
 ## REPOSITORY DISCOVERY
-- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary. Claude is the primary in-repo developer/orchestrator, but shares project law and active-lane state with every harness. More-specific nested instructions govern their subtrees; never work through another live claim.
+- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary; every harness shares project law and active-lane state. Who does which job follows the tool order in AGENTS.md (Joel's "Who does the work" rules), not this file. More-specific nested instructions govern their subtrees; never work through another live claim.
 
 ## PRECEDENCE
 - Interactive sessions: personal operating persona (`soul.md`) governs autonomy.
@@ -32,9 +44,10 @@ Local operating constitution for repo-agent work. Workflow detail belongs in `lo
 - Repository-local lane board: `loop/memory/AGENT_NOTES.md`
 - Skills: `loop/skills/<name>/SKILL.md`
 - Multi-provider routing: `ROUTING.md` + `REVIEW-RUBRIC.md` + `loop/routing/`
-- Provider cookbook: `config/providers.md`
+- Provider cookbook: `config/providers.md` (in the operating_manual repo, not this one)
 
 ## DISPATCH
+Superseded for who does which job: follow the tool order in AGENTS.md (Joel's "Who does the work" rules). The model map below applies only to Claude subagent levels inside a Claude job.
 Model map (dated config as of 2026-07, not durable law — update when the lineup changes):
 - conductor = the session's chosen model (Fable or Opus)
 - strongest = Opus
