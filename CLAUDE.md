@@ -7,7 +7,7 @@ Use the read-only preflight for claim-history summaries; never dump full host bo
 Those policies override only obsolete shared process, model, or budget defaults; local project safety and product laws remain in force.
 Discover `AGENTS.md`, `CLAUDE.md`, `CODEX.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present, then follow `ROUTING.md`, `loop/coordination.md`, `loop/contract.md`, and the existing `loop/guardrails/verify.sh` or `verify.ps1` gate.
 Check the nearest nested `AGENTS.md` before working in a subtree and use the existing claims/coordination references for shared files.
-Native adapter: Claude remains the primary in-repository developer/orchestrator.
+Native adapter: Claude-specific laws for this repo. Who does which job follows the tool order in AGENTS.md (Joel's "Who does the work" rules), not this file.
 <!-- operating-manual:startup:end -->
 
 # CLAUDE.md
@@ -15,7 +15,7 @@ Native adapter: Claude remains the primary in-repository developer/orchestrator.
 Local operating constitution for repo-agent work. Workflow detail belongs in `loop/skills/` and `claude_operating_manual.md` (in the operating_manual repo, not this one).
 
 ## REPOSITORY DISCOVERY
-- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary. Claude is the primary in-repo developer/orchestrator, but shares project law and active-lane state with every harness. More-specific nested instructions govern their subtrees; never work through another live claim.
+- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary; every harness shares project law and active-lane state. Who does which job follows the tool order in AGENTS.md (Joel's "Who does the work" rules), not this file. More-specific nested instructions govern their subtrees; never work through another live claim.
 
 ## PRECEDENCE
 - Interactive sessions: personal operating persona (`soul.md`) governs autonomy.

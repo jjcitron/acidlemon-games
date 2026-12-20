@@ -18,7 +18,7 @@ Workflow detail belongs in `loop/skills/` and, for cross-provider runs, `ROUTING
 Sibling constitutions: `CLAUDE.md` (Claude Code), `CODEX.md` (OpenAI Codex). Same `loop/` runtime.
 
 ## REPOSITORY DISCOVERY
-- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary, and Claude's primary-developer role does not make its project context optional. More-specific nested instructions govern their subtrees; never work through another live claim.
+- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary; read every harness's project context. More-specific nested instructions govern their subtrees; never work through another live claim.
 
 ## PRECEDENCE
 - Interactive sessions: personal operating persona governs autonomy.

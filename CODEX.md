@@ -6,7 +6,7 @@ Use the read-only preflight for claim-history summaries; never dump full host bo
 Those policies override only obsolete shared process, model, or budget defaults; local project safety and product laws remain in force.
 Discover `AGENTS.md`, `CLAUDE.md`, `CODEX.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present, then follow `ROUTING.md`, `loop/coordination.md`, `loop/contract.md`, and the existing `loop/guardrails/verify.sh` or `verify.ps1` gate.
 Check the nearest nested `AGENTS.md` before working in a subtree and use the existing claims/coordination references for shared files.
-Native adapter: Codex coordinates portfolio work and respects the selected task model.
+Native adapter: Codex-specific laws for this repo. Who does which job follows the tool order in AGENTS.md (Joel's "Who does the work" rules), not this file.
 <!-- operating-manual:startup:end -->
 
 # CODEX.md
@@ -16,7 +16,7 @@ Local operating constitution for **OpenAI Codex** repo-agent work. Workflow deta
 Sibling Claude constitution: `CLAUDE.md` (same `loop/` runtime; different model dispatch).
 
 ## REPOSITORY DISCOVERY
-- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary, and Claude's primary-developer role does not make its project context optional. More-specific nested instructions govern their subtrees; never work through another live claim.
+- Identify the repository root and read `AGENTS.md`, `CLAUDE.md`, `GROK.md`, `GEMINI.md`, and `.github/copilot-instructions.md` when present; then follow `loop/coordination.md` and every referenced runtime artifact. These files are complementary; read every harness's project context. More-specific nested instructions govern their subtrees; never work through another live claim.
 
 ## PRECEDENCE
 - Interactive sessions: personal operating persona governs autonomy.
@@ -50,6 +50,7 @@ Sibling Claude constitution: `CLAUDE.md` (same `loop/` runtime; different model 
 - Provider cookbook: `config/providers.md` (in the operating_manual repo, not this one)
 
 ## DISPATCH
+Superseded for who does which job: follow the tool order in AGENTS.md (Joel's "Who does the work" rules). The Sol/Luna map below applies only once a job has been given to Codex.
 Model map (dated config as of 2026-07, not durable law — update when the lineup changes).
 Source pattern: Sol orchestrator + Luna executors (https://x.com/i/status/2075284449147920437).
 

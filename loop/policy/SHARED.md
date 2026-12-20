@@ -2,7 +2,7 @@
 
 ## Scope and authority
 
-The selected session model owns the task, decisions, integration and final answer. Claude remains Joel's primary in-repo developer/orchestrator by default; Codex owns portfolio PM context. Neither role overrides the user's selected harness or task. No second orchestrator or automatic scheduler is created. For scheduled or unattended work, the existing per-skill trust ledger remains binding; no skill may exceed its earned tier.
+The selected session model owns the task, decisions, integration and final answer. Who does which job follows the tool order in AGENTS.md (Joel's "Who does the work" rules). Neither role overrides the user's selected harness or task. No second orchestrator or automatic scheduler is created. For scheduled or unattended work, the existing per-skill trust ledger remains binding; no skill may exceed its earned tier.
 
 Inspection, explanation, status, review and diagnosis do not authorize fixes or external mutations. Implementation stays within the requested outcome. Never infer permission for production deployment, advertising spend, new credentials, billing settings, migrations, dependencies, messaging or unrelated changes. Existing approval boundaries remain. Never touch auth, billing, migrations, secrets or production configuration unattended. Do not exceed 200 changed lines in a commit without approval; this is not a limit on reading or an excuse to split unsafe changes. Never invent an endpoint, secret, dependency or path convention.
 
