@@ -11,7 +11,8 @@ export function fromFor(app, env = process.env) {
     || `Acidlemon Games <postmaster@${env.MAILGUN_DOMAIN}>`;
 }
 
-const SEND_TIMEOUT_MS = 8000;
+// Both tries and the pause together stay under 8 s, inside the shortest function limit (10 s).
+const SEND_BUDGET_MS = 7500;
 const RETRY_DELAY_MS = 400;
 
 function sendError(message, reason) { return Object.assign(new Error(message), { reason }); }
@@ -25,6 +26,7 @@ async function mailgunSend({ from, to, subject, text, html }) {
 
   // Default to the US region; set MAILGUN_API_BASE=https://api.eu.mailgun.net for EU accounts.
   const base = process.env.MAILGUN_API_BASE || 'https://api.mailgun.net';
+  const started = Date.now();
   const post = () => fetch(`${base}/v3/${domain}/messages`, {
     method: 'POST',
     headers: {
@@ -32,7 +34,7 @@ async function mailgunSend({ from, to, subject, text, html }) {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: form.toString(),
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    signal: AbortSignal.timeout(Math.max(500, SEND_BUDGET_MS - (Date.now() - started))),
   }).catch((err) => { throw sendError('Mailgun unreachable', err?.name === 'TimeoutError' ? 'timeout' : 'network'); });
 
   // One more try when Mailgun itself stumbles. Not after a timeout: that mail may be on its way.

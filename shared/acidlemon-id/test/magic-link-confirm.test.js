@@ -88,6 +88,6 @@ test('one stumble of the mail service is tried again, a timeout is not', async (
   assert.equal((await ask(503, 200)).statusCode, 200); assert.equal(mails.length, 2);
   blobs.clear(); assert.equal((await ask(new TypeError('fetch failed'), 200)).statusCode, 200); assert.equal(mails.length, 2);
   blobs.clear(); const slow = await ask(Object.assign(new Error('slow'), { name: 'TimeoutError' })); assert.equal(slow.statusCode, 502); assert.equal(mails.length, 1);
-  assert.equal(JSON.parse(errors[0]).reason, 'timeout');
+  assert.equal(JSON.parse(errors[0]).reason, 'timeout'); assert.equal(blobs.size, 1, 'that mail may still arrive, its link must work'); assert.equal(blobs.has(COOLDOWN), false);
   blobs.clear(); assert.equal((await ask(503, 503)).statusCode, 502); assert.equal(mails.length, 2); assert.equal(blobs.size, 0);
 });

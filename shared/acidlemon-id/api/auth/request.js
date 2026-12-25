@@ -53,8 +53,9 @@ export default async function handler(req, res) {
   } catch (err) {
     // Say why in the server log, never to the caller and never with the address (Mailgun's text can hold it).
     console.error(JSON.stringify({ game: 'acidlemon-id', name: 'magic_link_send_failed', app, reason: err.reason || 'unknown' }));
-    // The link never went out. No cooldown was written, so the player can try again at once.
-    await removeByPath(paths.loginToken(token)).catch(() => {});
+    // No cooldown was written, so the player can try again at once. After a timeout or a lost answer the
+    // mail may still arrive: its link must work then. Only a refused mail takes its token along.
+    if (!['timeout', 'network'].includes(err.reason)) await removeByPath(paths.loginToken(token)).catch(() => {});
     return send(res, 502, { error: 'Could not send the email. Please try again.' });
   }
   // Only a sent email starts the cooldown. The mail is out, so a failed write must not turn into an error.
