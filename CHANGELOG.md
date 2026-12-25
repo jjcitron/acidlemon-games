@@ -2,6 +2,10 @@
 
 - The studio commit hook allows inherited placeholder-only .env.example files and continues to block other environment files.
 
+## Acidlemon ID 0.2.6 · 2026-12-25
+
+- The sign-in link opens a page with one Sign in button, so a mail scanner that opens the link no longer uses it up. When the email could not be sent, the next try is not refused, one stumble of the mail service is tried again, and the server log names the reason (AG-203).
+
 ## Acidlemon ID 0.2.5 · 2026-12-14
 
 - Sign-in on Tokizu uses id.tokizu.app and a .tokizu.app session cookie. Acidlemon hosts still use the .acidlemon.com cookie. Climb, Crossfire, GemFight and Tear Runner are registered apps at their tokizu.app origins. Clash and Cyberhell keep their Acidlemon origins and can also return to Tokizu.

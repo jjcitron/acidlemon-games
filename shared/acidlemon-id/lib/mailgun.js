@@ -11,27 +11,41 @@ export function fromFor(app, env = process.env) {
     || `Acidlemon Games <postmaster@${env.MAILGUN_DOMAIN}>`;
 }
 
+const SEND_TIMEOUT_MS = 8000;
+const RETRY_DELAY_MS = 400;
+
+function sendError(message, reason) { return Object.assign(new Error(message), { reason }); }
+
 async function mailgunSend({ from, to, subject, text, html }) {
   const domain = process.env.MAILGUN_DOMAIN;
   const apiKey = process.env.MAILGUN_API_KEY;
-  if (!domain || !apiKey) throw new Error('Mailgun env not configured');
+  if (!domain || !apiKey) throw sendError('Mailgun env not configured', 'not_configured');
 
   const form = new URLSearchParams({ from, to, subject, text, html });
 
   // Default to the US region; set MAILGUN_API_BASE=https://api.eu.mailgun.net for EU accounts.
   const base = process.env.MAILGUN_API_BASE || 'https://api.mailgun.net';
-  const res = await fetch(`${base}/v3/${domain}/messages`, {
+  const post = () => fetch(`${base}/v3/${domain}/messages`, {
     method: 'POST',
     headers: {
       Authorization: 'Basic ' + Buffer.from(`api:${apiKey}`).toString('base64'),
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: form.toString(),
-  });
+    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+  }).catch((err) => { throw sendError('Mailgun unreachable', err?.name === 'TimeoutError' ? 'timeout' : 'network'); });
+
+  // One more try when Mailgun itself stumbles. Not after a timeout: that mail may be on its way.
+  let res = null;
+  try { res = await post(); } catch (err) { if (err.reason !== 'network') throw err; }
+  if (!res || res.status >= 500) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    res = await post();
+  }
 
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`Mailgun send failed (${res.status}): ${detail}`);
+    throw sendError(`Mailgun send failed (${res.status}): ${detail}`, `http_${res.status}`);
   }
   return true;
 }

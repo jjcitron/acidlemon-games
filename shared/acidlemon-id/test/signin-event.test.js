@@ -116,7 +116,7 @@ function seedToken(rec) {
   state.blobs.set(paths.loginToken(TOKEN), rec);
 }
 
-async function call({ method = 'GET', query = {}, headers = {}, env = {}, url } = {}) {
+async function call({ method = 'POST', query = {}, headers = {}, env = {}, url } = {}) {
   const applied = {
     VERCEL_ENV: 'production',
     VERCEL_GIT_COMMIT_SHA: SHA,
@@ -216,7 +216,7 @@ describe('verify sign-in event', { concurrency: false }, () => {
     assert.equal(events[0].host, 'id.acidlemon.com');
     assert.equal(events[0].env, 'production');
     assertNoSecrets(logged[0]);
-    assert.equal(res.statusCode, 302);
+    assert.equal(res.statusCode, 303);
     assert.equal(res.ended, true);
     assert.equal(res.writeHeadCalls, 1);
   });
@@ -320,7 +320,7 @@ describe('verify sign-in event', { concurrency: false }, () => {
       query: { token: TOKEN },
       headers: { host: 'evil.example', 'x-forwarded-host': 'evil.example' },
     });
-    assert.equal(res.statusCode, 302);
+    assert.equal(res.statusCode, 303);
     assert.equal(res.writeHeadCalls, 1);
     assert.equal(res.headers.location, 'https://sumi-game.acidlemon.com/?auth=ok');
     assert.equal(res.headers['set-cookie'], COOKIE);
@@ -397,10 +397,10 @@ describe('verify sign-in event', { concurrency: false }, () => {
     assert.deepEqual(logged, []);
   });
 
-  test('B2: non-GET does not emit signin_success', async () => {
+  test('B2: any other method does not emit signin_success', async () => {
     seedToken({ email: EMAIL, app: 'sumi', next: '/', exp: Date.now() + 60_000 });
     const { res, logged } = await call({
-      method: 'POST',
+      method: 'PUT',
       query: { token: TOKEN },
       headers: { host: 'id.acidlemon.com' },
     });
@@ -419,7 +419,7 @@ describe('verify sign-in event', { concurrency: false }, () => {
     let thrown = null;
     try {
       await handler({
-        method: 'GET',
+        method: 'POST',
         query: { token: TOKEN },
         headers: { host: 'id.acidlemon.com' },
         url: `/api/auth/verify?token=${TOKEN}`,
@@ -430,7 +430,7 @@ describe('verify sign-in event', { concurrency: false }, () => {
       console.log = original;
     }
     assert.equal(thrown, null);
-    assert.equal(res.statusCode, 302);
+    assert.equal(res.statusCode, 303);
     assert.equal(res.headers.location, 'https://sumi-game.acidlemon.com/ink?auth=ok');
     assert.equal(res.headers['set-cookie'], COOKIE);
   });

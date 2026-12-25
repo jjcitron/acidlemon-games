@@ -2,7 +2,7 @@
 // Same flow as Sumi's api/auth/request.js; the token record now also carries which title asked,
 // so verify() knows where to send the player back to.
 import { readJson, send, methodGuard, cors } from '../../lib/http.js';
-import { putJson, getJson } from '../../lib/store.js';
+import { putJson, getJson, removeByPath } from '../../lib/store.js';
 import { sendMagicLink } from '../../lib/mailgun.js';
 import { paths } from '../../lib/schema.js';
 import { isApp, tokizuReturnOrigin } from '../../lib/apps.js';
@@ -44,7 +44,6 @@ export default async function handler(req, res) {
     exp: now + TOKEN_TTL_MS,
     ...(returnOrigin ? { returnOrigin } : {}),
   });
-  await putJson(paths.loginCooldown(uid), { issuedAt: now });
 
   const base = magicLinkBase(req);
   const link = `${base}/api/auth/verify?token=${token}`;
@@ -52,7 +51,14 @@ export default async function handler(req, res) {
   try {
     await sendMagicLink(clean, link, app);
   } catch (err) {
-    return send(res, 502, { error: 'Could not send the email. ' + err.message });
+    // Say why in the server log, never to the caller and never with the address (Mailgun's text can hold it).
+    console.error(JSON.stringify({ game: 'acidlemon-id', name: 'magic_link_send_failed', app, reason: err.reason || 'unknown' }));
+    // The link never went out. No cooldown was written, so the player can try again at once.
+    await removeByPath(paths.loginToken(token)).catch(() => {});
+    return send(res, 502, { error: 'Could not send the email. Please try again.' });
   }
+  // Only a sent email starts the cooldown. The mail is out, so a failed write must not turn into an error.
+  // Written after the send because a public blob can serve its old body for a while after an overwrite or delete.
+  await putJson(paths.loginCooldown(uid), { issuedAt: Date.now() }).catch(() => {});
   return send(res, 200, { ok: true });
 }

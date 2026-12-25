@@ -105,9 +105,9 @@ describe('Tokizu app registry', { concurrency: false }, () => {
       const link = new URL(state.mail[0].link);
       assert.equal(link.host, 'id.tokizu.app', app);
       const verified = await call(verifyLink, {
-        method: 'GET', url: `${link.pathname}${link.search}`, host: 'id.tokizu.app',
+        method: 'POST', url: `${link.pathname}${link.search}`, host: 'id.tokizu.app',
       });
-      assert.equal(verified.statusCode, 302, app);
+      assert.equal(verified.statusCode, 303, app);
       assert.equal(verified.headers.location, location, app);
       assert.match(verified.headers['set-cookie'], TOKIZU_COOKIE, app);
       assert.equal(verified.headers['set-cookie'].includes('acidlemon.com'), false, app);
@@ -144,7 +144,7 @@ describe('Tokizu app registry', { concurrency: false }, () => {
       assert.equal(link.origin, 'https://id.acidlemon.com');
       assert.equal(state.blobs.get(paths.loginToken(link.searchParams.get('token'))).returnOrigin, undefined);
       const verified = await call(verifyLink, {
-        method: 'GET', url: link.pathname + link.search, host: 'id.acidlemon.com',
+        method: 'POST', url: link.pathname + link.search, host: 'id.acidlemon.com',
       });
       assert.equal(verified.headers.location, 'https://clashofsteelblades.acidlemon.com/ready?auth=ok');
       assert.match(verified.headers['set-cookie'], ACIDLEMON_COOKIE);
@@ -165,7 +165,7 @@ describe('Tokizu app registry', { concurrency: false }, () => {
     const token = new URL(state.mail[0].link).searchParams.get('token');
     assert.equal(state.blobs.get(paths.loginToken(token)).returnOrigin, undefined);
     const verified = await call(verifyLink, {
-      method: 'GET', url: `/api/auth/verify?token=${token}`, host: 'id.tokizu.app.evil.com',
+      method: 'POST', url: `/api/auth/verify?token=${token}`, host: 'id.tokizu.app.evil.com',
     });
     assert.equal(verified.headers.location, 'https://cyberhell.acidlemon.com/pack?auth=ok');
     assert.match(verified.headers['set-cookie'], ACIDLEMON_COOKIE);
