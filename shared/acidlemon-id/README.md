@@ -37,7 +37,8 @@ lib/http.js     json/method helpers (from Sumi) + credentialed CORS
 lib/signinEvent.js  one anonymous signin_success line after a magic link is accepted
 
 api/auth/request.js   POST { email, app, next? }  -> emails a link
-api/auth/verify.js    GET  ?token=...             -> cookie + redirect back into the title
+api/auth/verify.js    GET  ?token=...             -> page with a Sign in button, uses nothing up (mail scanners open links)
+                      POST ?token=...             -> cookie + redirect back into the title
 api/auth/me.js        GET                         -> { id, email, username, apps[] } | 401
 api/auth/logout.js    POST                        -> clears the shared cookie
 api/auth/delete-account.js POST { confirm:true, app? } -> hard-deletes the account + receipt email
@@ -105,10 +106,11 @@ keep their content with the account attribution removed. The client receives
 
 ## Sign-in event
 
-A successful `GET /api/auth/verify` writes one JSON line to stdout after the session cookie is
+A successful `POST /api/auth/verify` writes one JSON line to stdout after the session cookie is
 minted: `{ game: "acidlemon-id", name: "signin_success", type: "signin", props: { app }, ... }`.
 `app` is a registry id (`sumi`, `cyberkart`, …). The line has no email, user id, token, cookie,
-IP, or user agent. Invalid and expired tokens keep their current redirects and emit nothing.
+IP, or user agent. Opening the link, and invalid and expired tokens, emit nothing. Count sign-ins by this line, not by requests to `/verify`.
+A mail that could not be sent writes `magic_link_send_failed` with a reason (`http_401`, `timeout`, `network`, ...) and starts no cooldown.
 The log is try/caught so it cannot change `Location` or `Set-Cookie`. Read it from the Vercel
 runtime logs. It is not a Blob write. Preview hosts, non-production `VERCEL_ENV`, QA query flags,
 automation user agents, and the `acidlemon_internal=1` cookie are marked `internal`.

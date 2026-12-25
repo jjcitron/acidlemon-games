@@ -981,13 +981,13 @@ describe('per-app Acidlemon ID regression', () => {
       assert.equal(state.mail.length, 1);
       assert.equal(state.mail[0].app, app);
       const link = new URL(state.mail[0].url);
-      const verified = await call(verifyLink, { url: link.href, origin });
-      assert.equal(verified.res.statusCode, 302);
+      const verified = await call(verifyLink, { method: 'POST', url: link.href, origin });
+      assert.equal(verified.res.statusCode, 303);
       assert.equal(verified.res.headers.location, origin + (app === 'dreidel' ? '/?auth=ok' : '/ready?auth=ok'));
       assert.match(verified.res.headers['set-cookie'], /Domain=\.acidlemon\.com; Path=\/; HttpOnly; Secure; SameSite=Lax/);
       const cookie = verified.res.headers['set-cookie'].split(';')[0];
       assert.equal((await call(me, { cookie, origin })).data.apps.includes(app), true);
-      assert.notEqual((await call(verifyLink, { url: link.href })).res.headers.location, verified.res.headers.location);
+      assert.notEqual((await call(verifyLink, { method: 'POST', url: link.href })).res.headers.location, verified.res.headers.location);
       const save = await call(saves, { method: 'PUT', url: '/api/saves', origin, cookie,
         body: { app, kind: kind ?? 'level', id, payload: payload ?? {} } });
       assert.equal(save.res.statusCode, kind ? 200 : 400);
