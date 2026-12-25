@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -o pipefail
+
+# Shared studio hook: keep commits attributable to Joel and out of the tree
+# patterns that are intentionally forbidden by the studio workflow.
+
+fail() {
+    printf '%s\n' "studio-kit hooks: FAIL $1"
+    exit 1
+}
+
+expected='Joel Citron <jcitron@aimediagroup.com>'
+
+author=$(git var GIT_AUTHOR_IDENT 2>/dev/null) || fail 'unable to read author identity'
+author=$(printf '%s\n' "$author" | sed 's/ [0-9][0-9]* [+-][0-9][0-9][0-9][0-9]$//')
+[ "$author" = "$expected" ] || fail "author must be $expected"
+
+committer=$(git var GIT_COMMITTER_IDENT 2>/dev/null) || fail 'unable to read committer identity'
+committer=$(printf '%s\n' "$committer" | sed 's/ [0-9][0-9]* [+-][0-9][0-9][0-9][0-9]$//')
+[ "$committer" = "$expected" ] || fail "committer must be $expected"
+
+staged=$(mktemp "${TMPDIR:-/tmp}/studio-kit-pre-commit.XXXXXX") || fail 'unable to create temporary file'
+trap 'rm -f "$staged"' 0 1 2 3 15
+git diff --cached -z --name-only --no-renames --diff-filter=AMT -- >"$staged" || fail 'unable to inspect staged files'
+
+# Compare the staged blob to the same path in each available commit parent.
+env_example_inherited() {
+    local path=$1 oid=$2 merge_head parent
+    [ "$(git rev-parse --verify "HEAD:$path" 2>/dev/null)" = "$oid" ] && return 0
+    merge_head=$(git rev-parse --git-path MERGE_HEAD) || return 1
+    [ -f "$merge_head" ] || return 1
+    while IFS= read -r parent; do
+        [ "$(git rev-parse --verify --end-of-options "$parent:$path" 2>/dev/null)" = "$oid" ] && return 0
+    done <"$merge_head"
+    return 1
+}
+
+# Allow conventional placeholder assignments without echoing staged values.
+env_example_placeholders_ok() {
+    git cat-file blob "$1" | LC_ALL=C awk '
+        function placeholder(value, label, words, count, i) {
+            sub(/^[ \t]+/, "", value)
+            if (match(value, /^"[^"]*"|^\047[^\047]*\047/)) {
+                if (substr(value, RLENGTH + 1) !~ /^[ \t]*(#.*)?$/) return 0
+                value = substr(value, 2, RLENGTH - 2)
+            } else {
+                sub(/#.*/, "", value)
+                sub(/[ \t]+$/, "", value)
+            }
+
+            label = tolower(value)
+            if (label ~ /^(|change[-_]?me|replace[-_]?me|example|xxx+|placeholder|dummy|sample|<\.\.\.>|your-\.\.\.-here)$/) return 1
+            if (label ~ /^<.+>$/) value = substr(value, 2, length(value) - 2)
+            else if (label ~ /^your-.+-here$/) value = substr(value, 6, length(value) - 10)
+            else return 0
+
+            # Wrapped placeholders must still look like words used in a label.
+            label = tolower(value)
+            if (label !~ /^[a-z]+([ _-][a-z]+)*$/) return 0
+            if (label ~ /(^|[ _-])(sk-|pk-|akia|gh[pousr]_|github_pat_|xox|eyj)/) return 0
+            count = split(value, words, /[ _-]/)
+            for (i = 1; i <= count; i++) {
+                if (length(words[i]) > 16 || words[i] !~ /^([a-z]+|[A-Z]+|[A-Z][a-z]+)$/) return 0
+            }
+            return 1
+        }
+        { sub(/\r$/, "") }
+        /^[ \t]*(#|$)/ { next }
+        !match($0, /^[ \t]*(export[ \t]+)?[A-Za-z_][A-Za-z0-9_]*[ \t]*=/) { exit 1 }
+        !placeholder(substr($0, RLENGTH + 1)) { exit 1 }
+    '
+}
+
+allow_env_example() {
+    local path=$1 entry mode oid stage
+    entry=$(git --literal-pathspecs ls-files --stage -- "$path") || return 1
+    read -r mode oid stage _ <<<"$entry"
+    [ "$stage" = 0 ] && [ -n "$oid" ] || return 1
+    case "$mode" in
+        100644|100755) ;;
+        *) return 1 ;;
+    esac
+    env_example_inherited "$path" "$oid" && env_example_placeholders_ok "$oid"
+}
+
+while IFS= read -r -d '' path || [ -n "$path" ]; do
+    [ -n "$path" ] || continue
+
+    case "$path" in
+        node_modules|node_modules/*|*/node_modules|*/node_modules/*)
+            fail "node_modules path is not allowed: $path"
+            ;;
+        .env.example|*/.env.example)
+            allow_env_example "$path" || fail ".env files are not allowed: $path"
+            ;;
+        .env|.env.*|*/.env|*/.env.*)
+            fail ".env files are not allowed: $path"
+            ;;
+    esac
+
+    extension=${path##*.}
+    extension=$(printf '%s\n' "$extension" | tr '[:upper:]' '[:lower:]')
+    case "$extension" in
+        apng|avif|bmp|gif|heic|heif|ico|jpeg|jpg|png|svg|tif|tiff|webp|mp3|m4a|ogg|wav|avi|flv|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)
+            size=$(git cat-file -s ":0:$path" 2>/dev/null) || fail "unable to inspect staged file: $path"
+            if [ "$size" -gt 512000 ]; then
+                fail "staged image/video exceeds 500 KB: $path ($size bytes)"
+            fi
+            ;;
+    esac
+done <"$staged"
+
+printf '%s\n' 'studio-kit hooks: PASS'
+exit 0

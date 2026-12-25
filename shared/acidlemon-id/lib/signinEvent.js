@@ -4,10 +4,10 @@
 // A failure here must not change the redirect or the session cookie.
 
 import { isApp } from './apps.js';
+import { isProductionIdHost } from './hosts.js';
 
 const SCHEMA_V = 1;
 const GAME = 'acidlemon-id';
-const CANONICAL_HOST = 'id.acidlemon.com';
 
 // Same QA flags as the shared growth kit. Only the key is consulted;
 // the value is never copied onto the record (it can be anything).
@@ -139,8 +139,8 @@ function internalReasons(req) {
   const envName = safeToken(process.env.VERCEL_ENV || '', 40);
   const reasons = [];
   if (host.endsWith('.vercel.app')) reasons.push('vercel_app');
-  // Anything that is not the production id host is preview traffic, including localhost.
-  if (host !== CANONICAL_HOST) reasons.push('preview_host');
+  // id.acidlemon.com and id.tokizu.app are production. Anything else is preview, including localhost.
+  if (!isProductionIdHost(host)) reasons.push('preview_host');
   if (envName !== 'production') reasons.push('non_prod_env');
   if (queryHasTestParam(req?.query) || headerIsTest(headers)) reasons.push('test_param');
   const ua = headerValue(headers, 'user-agent');

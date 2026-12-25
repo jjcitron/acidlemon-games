@@ -1,13 +1,14 @@
 // Stateless session tokens: HMAC-signed JSON in an httpOnly cookie. No storage, no deps.
 // Lifted from Sumi's api/_lib/session.js. Two deliberate changes:
-//   1. Domain=.acidlemon.com, so one sign-in covers registered Acidlemon hosts.
+//   1. Domain=.acidlemon.com when the request host is not id.tokizu.app, so one sign-in
+//      still covers registered Acidlemon hosts. id.tokizu.app sets Domain=.tokizu.app.
 //   2. Cookie renamed to `acidlemon_session`. Sumi's host-only `sumi_session` cookie is left
 //      alone — the live Sumi deploy keeps reading it until Sumi is cut over in its own packet.
 import crypto from 'node:crypto';
 import { userId } from './ids.js';
+import { cookieDomainForHost } from './hosts.js';
 
 const COOKIE = 'acidlemon_session';
-const COOKIE_DOMAIN = process.env.COOKIE_DOMAIN || '.acidlemon.com';
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 function secret() {
@@ -58,19 +59,27 @@ export function readSession(req) {
   return { email: sess.email, uid: userId(sess.email), iat: sess.iat };
 }
 
-export function sessionCookie(email) {
-  const token = signSession({ email: String(email).trim().toLowerCase() });
+function cookieAttributes(host, maxAge) {
   return [
-    `${COOKIE}=${encodeURIComponent(token)}`,
-    `Domain=${COOKIE_DOMAIN}`,
+    `Domain=${cookieDomainForHost(host)}`,
     'Path=/',
     'HttpOnly',
     'Secure',
     'SameSite=Lax',
-    `Max-Age=${MAX_AGE}`,
+    `Max-Age=${maxAge}`,
   ].join('; ');
 }
 
-export function clearCookie() {
-  return `${COOKIE}=; Domain=${COOKIE_DOMAIN}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+// `host` is optional. Callers that omit it, and any host other than id.tokizu.app,
+// get the same .acidlemon.com cookie this service has always set.
+export function sessionCookie(email, host) {
+  const token = signSession({ email: String(email).trim().toLowerCase() });
+  return [
+    `${COOKIE}=${encodeURIComponent(token)}`,
+    cookieAttributes(host, MAX_AGE),
+  ].join('; ');
+}
+
+export function clearCookie(host) {
+  return [`${COOKIE}=`, cookieAttributes(host, 0)].join('; ');
 }

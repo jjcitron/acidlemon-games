@@ -3,6 +3,7 @@
 // Clears the shared session cookie and emails a receipt. Apple 5.1.1(v).
 import { readJson, send, methodGuard, cors } from '../../lib/http.js';
 import { readSession, clearCookie } from '../../lib/session.js';
+import { requestHost } from '../../lib/hosts.js';
 import { removePrefix, removeExact } from '../../lib/store.js';
 import { deleteAccountData } from '../../lib/account.js';
 import { sendAccountDeletedReceipt } from '../../lib/mailgun.js';
@@ -28,7 +29,7 @@ export default async function handler(req, res) {
     return send(res, 500, { error: 'Could not delete the account. Please try again.' });
   }
 
-  res.setHeader('Set-Cookie', clearCookie());
+  res.setHeader('Set-Cookie', clearCookie(requestHost(req)));
 
   // The data is already gone, so a Mailgun failure must not turn this into an error response.
   let receipt = false;
